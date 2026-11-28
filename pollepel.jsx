@@ -345,7 +345,7 @@ function applyTheme(dark) {
 // Versie van deze build. Staat onderaan Instellingen, zodat in één oogopslag
 // duidelijk is of een oplevering daadwerkelijk is aangekomen — in plaats van
 // te moeten raden of de browser nog iets ouds serveert.
-const APP_VERSIE = "v104 · 28 november 2026";
+const APP_VERSIE = "v105 · 28 november 2026";
 // Kort kenmerk van dit geopende exemplaar van de app. Staat de app op één
 // telefoon twee keer open (beginscherm én Safari), dan zie je dat in het
 // foutlogboek aan twee verschillende kenmerken.
@@ -5777,6 +5777,37 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
     return headers;
   };
 
+  // ---- Aanbiedingen (v105) ----
+  // Alleen ophalen op het boodschappenscherm, en alleen opnieuw als de lijst
+  // of de winkels veranderen. De server cachet 12 uur; deze sleutel voorkomt
+  // dat elke tik een verzoek wordt.
+  const [aanbiedingen, setAanbiedingen] = useState(null);
+  const aanbiedSleutelRef = React.useRef("");
+  useEffect(() => {
+    const winkels = (preferences && Array.isArray(preferences.winkels)) ? preferences.winkels : [];
+    if (tab !== "boodschappen" || !winkels.length) { if (!winkels.length) setAanbiedingen(null); return; }
+    const termen = [...new Set(shoppingList.filter((s) => !s.checked).map((s) => s.name).filter(Boolean))].sort();
+    const sleutel = winkels.join(",") + "|" + termen.join(",");
+    if (!termen.length || sleutel === aanbiedSleutelRef.current) return;
+    aanbiedSleutelRef.current = sleutel;
+    let weg = false;
+    (async () => {
+      try {
+        const r = await fetch("https://ucevkzircawpapsrywfv.supabase.co/functions/v1/aanbiedingen", {
+          method: "POST", headers: await buildAuthHeaders(), body: JSON.stringify({ winkels, termen }),
+        });
+        if (!r.ok) throw new Error(`status ${r.status}`);
+        const d = await r.json();
+        if (!weg) setAanbiedingen(d.resultaten || {});
+      } catch (e) {
+        // Geen ramp: dan zie je gewoon geen aanbiedingen. Wel in het logboek.
+        console.warn("Aanbiedingen ophalen mislukt:", e && e.message);
+        aanbiedSleutelRef.current = "";
+      }
+    })();
+    return () => { weg = true; };
+  }, [tab, shoppingList, preferences && preferences.winkels]);
+
   // maxTokens instelbaar: bij het weekmenu telt elke seconde, want Netlify
   // breekt een functie na tien seconden af. Minder uitvoer is minder wachttijd.
   // snel=true kiest een lichter model. Voor het bedenken van een avondgerecht
@@ -9073,6 +9104,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingrediëntenlijst na en vraag j
 
         {tab === "boodschappen" && (
           <BoodschappenView
+            aanbiedingen={aanbiedingen}
             list={shoppingList}
             categories={orderedCategories}
             inventory={inventory}
@@ -9200,6 +9232,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingrediëntenlijst na en vraag j
           onSetContainerCount={(v) => updatePreferences({ containerCount: v })}
           onSetPersonsPerPortion={(v) => updatePreferences({ personsPerPortion: v })}
           onSetApparaten={(v) => updatePreferences({ apparaten: v })}
+          onSetWinkels={(v) => updatePreferences({ winkels: v })}
           onOpenControle={() => { setSettingsOpen(false); setControleOpen(true); }}
           onOpenLogboek={() => { setSettingsOpen(false); setLogboekOpen(true); }}
           aantalBevindingen={bevindingen.length}
@@ -12183,7 +12216,7 @@ function PortieKeuze({ waarde = 1, onKies }) {
   );
 }
 
-function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
+function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onSetWinkels = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
   const hoofdDag = preferences.shoppingDay == null ? 6 : Number(preferences.shoppingDay);
   const extraDagen = winkelDagen(hoofdDag, preferences.shoppingDaysExtra).filter((d) => d !== hoofdDag);
   const [hoofddagOpen, setHoofddagOpen] = useState(false);
@@ -12406,6 +12439,39 @@ function SettingsModal({ household, members, preferences, cooks, onRename, onLog
               te weinig pas als het onder dat aantal blijft.
             </div>
             <PortieKeuze waarde={preferences.personsPerPortion || 1} onKies={onSetPersonsPerPortion} />
+          </div>
+        )}
+        {/* Supermarkten (v105): van deze winkels toont de boodschappenlijst
+            de aanbiedingen. Niets gekozen = geen aanbiedingen. */}
+        {onSetWinkels && (
+          <div style={{ padding: "12px", borderBottom: `1px solid ${C.ceramic}` }}>
+            <div style={{ fontSize: 14, color: C.ink, marginBottom: 2 }}>Jullie supermarkt</div>
+            <div style={{ fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }}>
+              Op je boodschappenlijst zie je welke producten daar deze week in de aanbieding zijn. Kies er hoogstens vier.
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {Object.entries(WINKEL_NAAM).map(([id, naam]) => {
+                const lijst = Array.isArray(preferences.winkels) ? preferences.winkels : [];
+                const aan = lijst.includes(id);
+                const vol = !aan && lijst.length >= 4;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={aan}
+                    disabled={vol}
+                    onClick={() => onSetWinkels(aan ? lijst.filter((x) => x !== id) : [...lijst, id])}
+                    style={{
+                      minHeight: 40, padding: "0 12px", borderRadius: 20, cursor: vol ? "default" : "pointer", fontFamily: FONT_BODY, fontSize: 13,
+                      background: aan ? C.successBg : "transparent", color: aan ? C.sage : vol ? C.inkSoft : C.ink,
+                      border: `1px solid ${aan ? C.sage : C.ceramicDark}`, fontWeight: aan ? 600 : 400, opacity: vol ? 0.6 : 1,
+                    }}
+                  >
+                    {aan ? "\u2713 " : ""}{naam}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
         {/* Keukenapparaten (v104). Niets ingesteld = alles mag. */}
@@ -13857,6 +13923,14 @@ function maaltijdHistorie({ cookLog = [], weekmenu = {}, vandaag }) {
 }
 
 // Punten per recept, zonder de weekdag (die hangt van de dag af).
+// ---- Supermarkten (v105) ----
+// Sleutels zoals PrijsProfeet ze gebruikt.
+const WINKEL_NAAM = {
+  albert_heijn: "AH", jumbo: "Jumbo", lidl: "Lidl", aldi: "Aldi", plus: "PLUS", dirk: "Dirk",
+  vomar: "Vomar", hoogvliet: "Hoogvliet", dekamarkt: "DekaMarkt", coop: "Coop", spar: "Spar",
+  poiesz: "Poiesz", nettorama: "Nettorama", ekoplaza: "Ekoplaza",
+};
+
 // ---- Keukenapparaten (v104) ----
 // Welk apparaat een recept nodig heeft, afgeleid uit naam en bereiding. Heeft
 // het huishouden dat apparaat niet, dan stelt het weekvoorstel het niet voor.
@@ -14957,7 +15031,7 @@ const stepVlak = {
   get background() { return C.cardBg; },
 };
 
-function BoodschappenView({ list, categories, inventory = [], indeling = null, rondes = null, onKiesRonde = null, onToggle, onRemove, onAddManual, onProcess, onChangeAmount, onSetAmount, onHerzie, onKeurGoed, onVerplaats, onBoekIn }) {
+function BoodschappenView({ list, categories, inventory = [], indeling = null, rondes = null, onKiesRonde = null, onToggle, onRemove, onAddManual, onProcess, onChangeAmount, onSetAmount, onHerzie, onKeurGoed, onVerplaats, onBoekIn, aanbiedingen = null }) {
   const [nakijkId, setNakijkId] = useState(null);
   const [wegVraagId, setWegVraagId] = useState(null);
   const wegVraagRegel = wegVraagId ? list.find((s) => s.id === wegVraagId) : null;
@@ -15257,6 +15331,28 @@ function BoodschappenView({ list, categories, inventory = [], indeling = null, r
                       </div>
                     )}
 
+                    {/* Aanbieding bij jouw supermarkt (v105). Eén regel, de
+                        voordeligste; tikken opent het product bij de winkel. */}
+                    {!item.checked && aanbiedingen && (aanbiedingen[item.name] || []).length > 0 && (() => {
+                      const a = [...aanbiedingen[item.name]].sort((x, y) => x.prijs - y.prijs)[0];
+                      const tot = a.tot ? new Date(a.tot) : null;
+                      return (
+                        <a
+                          href={a.url || "https://www.prijsprofeet.nl"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 4, fontSize: 11.5, color: C.sage, textDecoration: "none", lineHeight: 1.35, minHeight: 28 }}
+                        >
+                          <Tag size={12} />
+                          <span>
+                            <strong>{WINKEL_NAAM[a.winkel] || a.winkel}</strong> {"\u20AC"}{a.prijs.toFixed(2).replace(".", ",")}
+                            {a.van && a.van > a.prijs ? <span style={{ textDecoration: "line-through", color: C.inkSoft, marginLeft: 4 }}>{"\u20AC"}{a.van.toFixed(2).replace(".", ",")}</span> : null}
+                            <span style={{ color: C.inkSoft }}> · {a.naam}{tot ? ` · t/m ${DAG_KORT[tot.getDay()]} ${tot.getDate()} ${MAAND_KORT[tot.getMonth()]}` : ""}</span>
+                          </span>
+                        </a>
+                      );
+                    })()}
+
                     {/* Afgevinkt? Dan staat hier wat er daadwerkelijk in je
                         voorraad is bijgeschreven, in de eenheid van dat
                         product. Tikken opent de maten. */}
@@ -15349,6 +15445,11 @@ function BoodschappenView({ list, categories, inventory = [], indeling = null, r
         <GhostButton onClick={() => setAdding(true)}><Plus size={14} /> Zelf iets toevoegen</GhostButton>
       )}
 
+      {aanbiedingen && Object.keys(aanbiedingen).length > 0 && (
+        <div style={{ fontSize: 11, color: C.inkSoft, textAlign: "center", margin: "14px 0 4px" }}>
+          Aanbiedingen via <a href="https://www.prijsprofeet.nl" target="_blank" rel="noopener noreferrer" style={{ color: C.blue }}>PrijsProfeet</a>. Indicatief; check de winkel.
+        </div>
+      )}
       {wegVraagRegel && (
         <Modal title={`${wegVraagRegel.name} van de lijst`} onClose={() => setWegVraagId(null)}>
           <p style={{ fontSize: 13, color: C.ink, marginTop: 0, lineHeight: 1.5 }}>

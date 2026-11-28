@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v104 \xB7 28 november 2026";
+const APP_VERSIE = "v105 \xB7 28 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -5904,6 +5904,38 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
     }
     return headers;
   };
+  const [aanbiedingen, setAanbiedingen] = useState(null);
+  const aanbiedSleutelRef = React.useRef("");
+  useEffect(() => {
+    const winkels = preferences && Array.isArray(preferences.winkels) ? preferences.winkels : [];
+    if (tab !== "boodschappen" || !winkels.length) {
+      if (!winkels.length) setAanbiedingen(null);
+      return;
+    }
+    const termen = [...new Set(shoppingList.filter((s) => !s.checked).map((s) => s.name).filter(Boolean))].sort();
+    const sleutel = winkels.join(",") + "|" + termen.join(",");
+    if (!termen.length || sleutel === aanbiedSleutelRef.current) return;
+    aanbiedSleutelRef.current = sleutel;
+    let weg = false;
+    (async () => {
+      try {
+        const r = await fetch("https://ucevkzircawpapsrywfv.supabase.co/functions/v1/aanbiedingen", {
+          method: "POST",
+          headers: await buildAuthHeaders(),
+          body: JSON.stringify({ winkels, termen })
+        });
+        if (!r.ok) throw new Error(`status ${r.status}`);
+        const d = await r.json();
+        if (!weg) setAanbiedingen(d.resultaten || {});
+      } catch (e) {
+        console.warn("Aanbiedingen ophalen mislukt:", e && e.message);
+        aanbiedSleutelRef.current = "";
+      }
+    })();
+    return () => {
+      weg = true;
+    };
+  }, [tab, shoppingList, preferences && preferences.winkels]);
   const askClaude = async (prompt, maxTokens = 1e3, snel = false) => {
     const afbreken = new AbortController();
     const klok = setTimeout(() => afbreken.abort(), 6e4);
@@ -8643,6 +8675,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
       tab === "boodschappen" && /* @__PURE__ */ jsx(
         BoodschappenView,
         {
+          aanbiedingen,
           list: shoppingList,
           categories: orderedCategories,
           inventory,
@@ -8791,6 +8824,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
         onSetContainerCount: (v) => updatePreferences({ containerCount: v }),
         onSetPersonsPerPortion: (v) => updatePreferences({ personsPerPortion: v }),
         onSetApparaten: (v) => updatePreferences({ apparaten: v }),
+        onSetWinkels: (v) => updatePreferences({ winkels: v }),
         onOpenControle: () => {
           setSettingsOpen(false);
           setControleOpen(true);
@@ -11644,7 +11678,7 @@ function PortieKeuze({ waarde = 1, onKies }) {
     );
   }) });
 }
-function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
+function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onSetWinkels = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
   const hoofdDag = preferences.shoppingDay == null ? 6 : Number(preferences.shoppingDay);
   const extraDagen = winkelDagen(hoofdDag, preferences.shoppingDaysExtra).filter((d) => d !== hoofdDag);
   const [hoofddagOpen, setHoofddagOpen] = useState(false);
@@ -11823,6 +11857,42 @@ ${link}`;
         /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "E\xE9n portie is genoeg voor" }),
         /* @__PURE__ */ jsx("div", { style: { fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }, children: "Zoveel mensen eten er bij jullie van \xE9\xE9n bakje. Het weekmenu meldt een kliekje als te weinig pas als het onder dat aantal blijft." }),
         /* @__PURE__ */ jsx(PortieKeuze, { waarde: preferences.personsPerPortion || 1, onKies: onSetPersonsPerPortion })
+      ] }),
+      onSetWinkels && /* @__PURE__ */ jsxs("div", { style: { padding: "12px", borderBottom: `1px solid ${C.ceramic}` }, children: [
+        /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "Jullie supermarkt" }),
+        /* @__PURE__ */ jsx("div", { style: { fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }, children: "Op je boodschappenlijst zie je welke producten daar deze week in de aanbieding zijn. Kies er hoogstens vier." }),
+        /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: Object.entries(WINKEL_NAAM).map(([id, naam]) => {
+          const lijst = Array.isArray(preferences.winkels) ? preferences.winkels : [];
+          const aan = lijst.includes(id);
+          const vol = !aan && lijst.length >= 4;
+          return /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": aan,
+              disabled: vol,
+              onClick: () => onSetWinkels(aan ? lijst.filter((x) => x !== id) : [...lijst, id]),
+              style: {
+                minHeight: 40,
+                padding: "0 12px",
+                borderRadius: 20,
+                cursor: vol ? "default" : "pointer",
+                fontFamily: FONT_BODY,
+                fontSize: 13,
+                background: aan ? C.successBg : "transparent",
+                color: aan ? C.sage : vol ? C.inkSoft : C.ink,
+                border: `1px solid ${aan ? C.sage : C.ceramicDark}`,
+                fontWeight: aan ? 600 : 400,
+                opacity: vol ? 0.6 : 1
+              },
+              children: [
+                aan ? "\u2713 " : "",
+                naam
+              ]
+            },
+            id
+          );
+        }) })
       ] }),
       onSetApparaten && /* @__PURE__ */ jsxs("div", { style: { padding: "12px", borderBottom: `1px solid ${C.ceramic}` }, children: [
         /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "Keukenapparaten" }),
@@ -13123,6 +13193,22 @@ function maaltijdHistorie({ cookLog = [], weekmenu = {}, vandaag }) {
   });
   return uit;
 }
+const WINKEL_NAAM = {
+  albert_heijn: "AH",
+  jumbo: "Jumbo",
+  lidl: "Lidl",
+  aldi: "Aldi",
+  plus: "PLUS",
+  dirk: "Dirk",
+  vomar: "Vomar",
+  hoogvliet: "Hoogvliet",
+  dekamarkt: "DekaMarkt",
+  coop: "Coop",
+  spar: "Spar",
+  poiesz: "Poiesz",
+  nettorama: "Nettorama",
+  ekoplaza: "Ekoplaza"
+};
 const APPARATEN = [
   { id: "slowcooker", naam: "Slowcooker", woorden: /slow ?cooker|slowcook/ },
   { id: "airfryer", naam: "Airfryer", woorden: /air ?fryer|heteluchtfriteuse/ },
@@ -14146,7 +14232,7 @@ const stepVlak = {
     return C.cardBg;
   }
 };
-function BoodschappenView({ list, categories, inventory = [], indeling = null, rondes = null, onKiesRonde = null, onToggle, onRemove, onAddManual, onProcess, onChangeAmount, onSetAmount, onHerzie, onKeurGoed, onVerplaats, onBoekIn }) {
+function BoodschappenView({ list, categories, inventory = [], indeling = null, rondes = null, onKiesRonde = null, onToggle, onRemove, onAddManual, onProcess, onChangeAmount, onSetAmount, onHerzie, onKeurGoed, onVerplaats, onBoekIn, aanbiedingen = null }) {
   const [nakijkId, setNakijkId] = useState(null);
   const [wegVraagId, setWegVraagId] = useState(null);
   const wegVraagRegel = wegVraagId ? list.find((s) => s.id === wegVraagId) : null;
@@ -14418,6 +14504,37 @@ ${body}
                   ]
                 }
               ) }),
+              !item.checked && aanbiedingen && (aanbiedingen[item.name] || []).length > 0 && (() => {
+                const a = [...aanbiedingen[item.name]].sort((x, y) => x.prijs - y.prijs)[0];
+                const tot = a.tot ? new Date(a.tot) : null;
+                return /* @__PURE__ */ jsxs(
+                  "a",
+                  {
+                    href: a.url || "https://www.prijsprofeet.nl",
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    style: { display: "inline-flex", alignItems: "center", gap: 5, marginTop: 4, fontSize: 11.5, color: C.sage, textDecoration: "none", lineHeight: 1.35, minHeight: 28 },
+                    children: [
+                      /* @__PURE__ */ jsx(Tag, { size: 12 }),
+                      /* @__PURE__ */ jsxs("span", { children: [
+                        /* @__PURE__ */ jsx("strong", { children: WINKEL_NAAM[a.winkel] || a.winkel }),
+                        " ",
+                        "\u20AC",
+                        a.prijs.toFixed(2).replace(".", ","),
+                        a.van && a.van > a.prijs ? /* @__PURE__ */ jsxs("span", { style: { textDecoration: "line-through", color: C.inkSoft, marginLeft: 4 }, children: [
+                          "\u20AC",
+                          a.van.toFixed(2).replace(".", ",")
+                        ] }) : null,
+                        /* @__PURE__ */ jsxs("span", { style: { color: C.inkSoft }, children: [
+                          " \xB7 ",
+                          a.naam,
+                          tot ? ` \xB7 t/m ${DAG_KORT[tot.getDay()]} ${tot.getDate()} ${MAAND_KORT[tot.getMonth()]}` : ""
+                        ] })
+                      ] })
+                    ]
+                  }
+                );
+              })(),
               item.checked ? /* @__PURE__ */ jsx(
                 GeboekteRegel,
                 {
@@ -14529,6 +14646,11 @@ ${body}
     adding ? /* @__PURE__ */ jsx(ManualAddForm, { ...{ newName, setNewName, newAmount, setNewAmount, newUnit, setNewUnit, newCategory, setNewCategory, onCategoryTouched: () => setCategoryTouched(true), submitManual, onCancel: () => setAdding(false) } }) : /* @__PURE__ */ jsxs(GhostButton, { onClick: () => setAdding(true), children: [
       /* @__PURE__ */ jsx(Plus, { size: 14 }),
       " Zelf iets toevoegen"
+    ] }),
+    aanbiedingen && Object.keys(aanbiedingen).length > 0 && /* @__PURE__ */ jsxs("div", { style: { fontSize: 11, color: C.inkSoft, textAlign: "center", margin: "14px 0 4px" }, children: [
+      "Aanbiedingen via ",
+      /* @__PURE__ */ jsx("a", { href: "https://www.prijsprofeet.nl", target: "_blank", rel: "noopener noreferrer", style: { color: C.blue }, children: "PrijsProfeet" }),
+      ". Indicatief; check de winkel."
     ] }),
     wegVraagRegel && /* @__PURE__ */ jsxs(Modal, { title: `${wegVraagRegel.name} van de lijst`, onClose: () => setWegVraagId(null), children: [
       /* @__PURE__ */ jsx("p", { style: { fontSize: 13, color: C.ink, marginTop: 0, lineHeight: 1.5 }, children: wegVraagRegel.bookedAmount != null ? /* @__PURE__ */ jsxs(Fragment, { children: [
