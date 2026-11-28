@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v103 \xB7 25 oktober 2026";
+const APP_VERSIE = "v104 \xB7 28 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -2214,6 +2214,35 @@ function schrijfOntdooid(map) {
     window.localStorage.setItem(ONTDOOID_SLEUTEL, JSON.stringify(schoon));
   } catch (e) {
   }
+}
+function MaandStrook({ overzicht }) {
+  const { nu, vorige, maand } = overzicht || {};
+  if (!nu || nu.gekookt + nu.kliekjes === 0) return null;
+  const meer = vorige && vorige.kliekjes > 0 && nu.kliekjes > vorige.kliekjes;
+  return /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, background: C.successBg, borderRadius: 12, padding: "10px 12px", marginBottom: 14 }, children: [
+    /* @__PURE__ */ jsx("span", { "aria-hidden": "true", style: { fontSize: 20, flexShrink: 0 }, children: "\u{1F944}" }),
+    /* @__PURE__ */ jsxs("span", { style: { flex: 1, minWidth: 0, fontSize: 13, color: C.ink, lineHeight: 1.45 }, children: [
+      /* @__PURE__ */ jsxs("strong", { children: [
+        maand.charAt(0).toUpperCase() + maand.slice(1),
+        ":"
+      ] }),
+      " ",
+      nu.gekookt,
+      " keer gekookt",
+      nu.kliekjes > 0 ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        " en ",
+        nu.kliekjes,
+        " keer een kliekje opgegeten. Dat ",
+        nu.kliekjes === 1 ? "is een avond" : `zijn ${nu.kliekjes} avonden`,
+        " niet koken en niets weggooien."
+      ] }) : /* @__PURE__ */ jsx(Fragment, { children: ". Nog geen kliekje opgegeten deze maand." }),
+      meer && /* @__PURE__ */ jsxs("span", { style: { display: "block", fontSize: 11.5, color: C.inkSoft }, children: [
+        "Meer kliekjes dan vorige maand (",
+        vorige.kliekjes,
+        ")."
+      ] })
+    ] })
+  ] });
 }
 function OntdooiStrook({ herinneringen = [], onGedaan }) {
   if (!herinneringen.length) return null;
@@ -6556,7 +6585,7 @@ Geef een kort, praktisch, gerust antwoord in het Nederlands (max ~80 woorden). G
   const vanavondAlGekookt = !!(vanavondRecept && (vanavondEntry && vanavondEntry.cookedAt || cookLog.some((e) => e.recipeId === vanavondRecept.id && dateKey(new Date(e.date)) === dateKey(/* @__PURE__ */ new Date()))));
   const vanavondMaakbaarheid = vanavondRecept && dagVraagtIngredienten(vanavondEntry) ? recipeReadiness(vanavondRecept, inventory) : null;
   const verrasMeVanavond = () => {
-    const kunnen = recipes.filter((r) => r.oordeel !== -1);
+    const kunnen = recipes.filter((r) => r.oordeel !== -1 && kanMetApparaten(r, preferences && preferences.apparaten));
     if (!kunnen.length) return;
     const gescoord = kunnen.map((r) => ({ r, mist: recipeReadiness(r, inventory).missing.length })).sort((a, b) => a.mist - b.mist);
     const minste = gescoord[0].mist;
@@ -8021,10 +8050,11 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
   const voorstelContext = () => ({
     cookLog,
     weekmenu,
-    recipes,
     inventory,
     preferences,
     consumptionLog,
+    // Recepten voor een apparaat dat jullie niet hebben, doen niet mee (v104).
+    recipes: recipes.filter((r) => kanMetApparaten(r, preferences && preferences.apparaten)),
     personen: (cooks || []).length || 1,
     vandaag: dateKey(/* @__PURE__ */ new Date())
   });
@@ -8467,6 +8497,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
     ] }),
     /* @__PURE__ */ jsxs("div", { style: { padding: 14 }, children: [
       (tab === "weekmenu" || tab === "kookboek" && !openRecipe) && /* @__PURE__ */ jsx(OntdooiStrook, { herinneringen: ontdooiLijst, onGedaan: markeerOntdooid }),
+      tab === "weekmenu" && /* @__PURE__ */ jsx(MaandStrook, { overzicht: maandOverzicht(cookLog) }),
       tab === "kookboek" && !openRecipe && !cookingSessions.length && /* @__PURE__ */ jsx(
         VanavondStrook,
         {
@@ -8759,6 +8790,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
         onSetContainerNumbering: (v) => updatePreferences({ containerNumbering: v }),
         onSetContainerCount: (v) => updatePreferences({ containerCount: v }),
         onSetPersonsPerPortion: (v) => updatePreferences({ personsPerPortion: v }),
+        onSetApparaten: (v) => updatePreferences({ apparaten: v }),
         onOpenControle: () => {
           setSettingsOpen(false);
           setControleOpen(true);
@@ -11612,7 +11644,7 @@ function PortieKeuze({ waarde = 1, onKies }) {
     );
   }) });
 }
-function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
+function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
   const hoofdDag = preferences.shoppingDay == null ? 6 : Number(preferences.shoppingDay);
   const extraDagen = winkelDagen(hoofdDag, preferences.shoppingDaysExtra).filter((d) => d !== hoofdDag);
   const [hoofddagOpen, setHoofddagOpen] = useState(false);
@@ -11791,6 +11823,39 @@ ${link}`;
         /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "E\xE9n portie is genoeg voor" }),
         /* @__PURE__ */ jsx("div", { style: { fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }, children: "Zoveel mensen eten er bij jullie van \xE9\xE9n bakje. Het weekmenu meldt een kliekje als te weinig pas als het onder dat aantal blijft." }),
         /* @__PURE__ */ jsx(PortieKeuze, { waarde: preferences.personsPerPortion || 1, onKies: onSetPersonsPerPortion })
+      ] }),
+      onSetApparaten && /* @__PURE__ */ jsxs("div", { style: { padding: "12px", borderBottom: `1px solid ${C.ceramic}` }, children: [
+        /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "Keukenapparaten" }),
+        /* @__PURE__ */ jsx("div", { style: { fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }, children: Array.isArray(preferences.apparaten) ? "Het weekvoorstel slaat recepten over voor een apparaat dat jullie niet hebben." : "Nog niet ingesteld: het weekvoorstel stelt alles voor. Tik aan wat jullie hebben." }),
+        /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: APPARATEN.map((a) => {
+          const lijst = Array.isArray(preferences.apparaten) ? preferences.apparaten : [];
+          const aan = lijst.includes(a.id);
+          return /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": aan,
+              onClick: () => onSetApparaten(aan ? lijst.filter((x) => x !== a.id) : [...lijst, a.id]),
+              style: {
+                minHeight: 40,
+                padding: "0 12px",
+                borderRadius: 20,
+                cursor: "pointer",
+                fontFamily: FONT_BODY,
+                fontSize: 13,
+                background: aan ? C.successBg : "transparent",
+                color: aan ? C.sage : C.ink,
+                border: `1px solid ${aan ? C.sage : C.ceramicDark}`,
+                fontWeight: aan ? 600 : 400
+              },
+              children: [
+                aan ? "\u2713 " : "",
+                a.naam
+              ]
+            },
+            a.id
+          );
+        }) })
       ] }),
       /* @__PURE__ */ jsxs("div", { style: { padding: "12px", borderBottom: `1px solid ${C.ceramic}` }, children: [
         /* @__PURE__ */ jsx("div", { style: { fontSize: 14, color: C.ink, marginBottom: 2 }, children: "Boodschappendagen" }),
@@ -13057,6 +13122,32 @@ function maaltijdHistorie({ cookLog = [], weekmenu = {}, vandaag }) {
     uit.push(m);
   });
   return uit;
+}
+const APPARATEN = [
+  { id: "slowcooker", naam: "Slowcooker", woorden: /slow ?cooker|slowcook/ },
+  { id: "airfryer", naam: "Airfryer", woorden: /air ?fryer|heteluchtfriteuse/ },
+  { id: "oven", naam: "Oven", woorden: /\boven\b|ovenschaal|in de oven|voorverwarmde oven/ },
+  { id: "snelkookpan", naam: "Snelkookpan / multicooker", woorden: /snelkookpan|multicooker|instant ?pot/ },
+  { id: "staafmixer", naam: "Staafmixer of blender", woorden: /staafmixer|blender|pureer .*fijn|keukenmachine/ }
+];
+function receptApparaten(recept) {
+  const tekst = norm([recept && recept.name, ...recept && recept.steps || []].join(" "));
+  return APPARATEN.filter((a) => a.woorden.test(tekst)).map((a) => a.id);
+}
+function kanMetApparaten(recept, apparaten) {
+  if (!Array.isArray(apparaten)) return true;
+  return receptApparaten(recept).every((id) => apparaten.includes(id));
+}
+function maandOverzicht(cookLog = [], nu = /* @__PURE__ */ new Date()) {
+  const sleutel = (d) => `${d.getFullYear()}-${d.getMonth()}`;
+  const dezeMaand = sleutel(nu);
+  const vorig = new Date(nu.getFullYear(), nu.getMonth() - 1, 1);
+  const vorigeMaand = sleutel(vorig);
+  const tel = (m) => {
+    const r = (cookLog || []).filter((e) => e && e.date && sleutel(new Date(e.date)) === m);
+    return { gekookt: r.filter((e) => !e.leftover).length, kliekjes: r.filter((e) => e.leftover).length };
+  };
+  return { nu: tel(dezeMaand), vorige: tel(vorigeMaand), maand: MAAND_LANG[nu.getMonth()] };
 }
 function voorstelBasis({ cookLog, weekmenu, recipes, vandaag }) {
   const historie = maaltijdHistorie({ cookLog, weekmenu, vandaag });

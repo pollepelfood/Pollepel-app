@@ -345,7 +345,7 @@ function applyTheme(dark) {
 // Versie van deze build. Staat onderaan Instellingen, zodat in één oogopslag
 // duidelijk is of een oplevering daadwerkelijk is aangekomen — in plaats van
 // te moeten raden of de browser nog iets ouds serveert.
-const APP_VERSIE = "v103 · 25 oktober 2026";
+const APP_VERSIE = "v104 · 28 november 2026";
 // Kort kenmerk van dit geopende exemplaar van de app. Staat de app op één
 // telefoon twee keer open (beginscherm én Safari), dan zie je dat in het
 // foutlogboek aan twee verschillende kenmerken.
@@ -2080,6 +2080,24 @@ function schrijfOntdooid(map) {
   const grens = dateKey(new Date(Date.now() - 7 * 86400000));
   const schoon = Object.fromEntries(Object.entries(map).filter(([k]) => k.slice(0, 10) >= grens));
   try { window.localStorage.setItem(ONTDOOID_SLEUTEL, JSON.stringify(schoon)); } catch (e) { /* privévenster: dan alleen deze sessie */ }
+}
+
+function MaandStrook({ overzicht }) {
+  const { nu, vorige, maand } = overzicht || {};
+  if (!nu || nu.gekookt + nu.kliekjes === 0) return null;
+  const meer = vorige && vorige.kliekjes > 0 && nu.kliekjes > vorige.kliekjes;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, background: C.successBg, borderRadius: 12, padding: "10px 12px", marginBottom: 14 }}>
+      <span aria-hidden="true" style={{ fontSize: 20, flexShrink: 0 }}>{"\uD83E\uDD44"}</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: C.ink, lineHeight: 1.45 }}>
+        <strong>{maand.charAt(0).toUpperCase() + maand.slice(1)}:</strong> {nu.gekookt} keer gekookt
+        {nu.kliekjes > 0
+          ? <> en {nu.kliekjes} keer een kliekje opgegeten. Dat {nu.kliekjes === 1 ? "is een avond" : `zijn ${nu.kliekjes} avonden`} niet koken en niets weggooien.</>
+          : <>. Nog geen kliekje opgegeten deze maand.</>}
+        {meer && <span style={{ display: "block", fontSize: 11.5, color: C.inkSoft }}>Meer kliekjes dan vorige maand ({vorige.kliekjes}).</span>}
+      </span>
+    </div>
+  );
 }
 
 function OntdooiStrook({ herinneringen = [], onGedaan }) {
@@ -6552,7 +6570,7 @@ Geef een kort, praktisch, gerust antwoord in het Nederlands (max ~80 woorden). G
   const verrasMeVanavond = () => {
     // "Niet meer" (v102) doet hier niet mee: verrast worden met iets dat je
     // niet lekker vond is geen verrassing.
-    const kunnen = recipes.filter((r) => r.oordeel !== -1);
+    const kunnen = recipes.filter((r) => r.oordeel !== -1 && kanMetApparaten(r, preferences && preferences.apparaten));
     if (!kunnen.length) return;
     const gescoord = kunnen
       .map((r) => ({ r, mist: recipeReadiness(r, inventory).missing.length }))
@@ -8420,7 +8438,9 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingrediëntenlijst na en vraag j
   const [weekvoorstel, setWeekvoorstel] = useState(null); // { dagen, vast, voorstel, uitgesloten }
 
   const voorstelContext = () => ({
-    cookLog, weekmenu, recipes, inventory, preferences, consumptionLog,
+    cookLog, weekmenu, inventory, preferences, consumptionLog,
+    // Recepten voor een apparaat dat jullie niet hebben, doen niet mee (v104).
+    recipes: recipes.filter((r) => kanMetApparaten(r, preferences && preferences.apparaten)),
     personen: (cooks || []).length || 1,
     vandaag: dateKey(new Date()),
   });
@@ -8924,6 +8944,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingrediëntenlijst na en vraag j
         {(tab === "weekmenu" || (tab === "kookboek" && !openRecipe)) && (
           <OntdooiStrook herinneringen={ontdooiLijst} onGedaan={markeerOntdooid} />
         )}
+        {tab === "weekmenu" && <MaandStrook overzicht={maandOverzicht(cookLog)} />}
         {tab === "kookboek" && !openRecipe && !cookingSessions.length && (
           <VanavondStrook
             entry={vanavondEntry}
@@ -9178,6 +9199,7 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingrediëntenlijst na en vraag j
           onSetContainerNumbering={(v) => updatePreferences({ containerNumbering: v })}
           onSetContainerCount={(v) => updatePreferences({ containerCount: v })}
           onSetPersonsPerPortion={(v) => updatePreferences({ personsPerPortion: v })}
+          onSetApparaten={(v) => updatePreferences({ apparaten: v })}
           onOpenControle={() => { setSettingsOpen(false); setControleOpen(true); }}
           onOpenLogboek={() => { setSettingsOpen(false); setLogboekOpen(true); }}
           aantalBevindingen={bevindingen.length}
@@ -12161,7 +12183,7 @@ function PortieKeuze({ waarde = 1, onKies }) {
   );
 }
 
-function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
+function SettingsModal({ household, members, preferences, cooks, onRename, onLogout, onOpenMagnet, onOpenTabletMode, onShowWelcome, onExportBackup, onToggleDarkMode, onSetWinkeldagen, onSetContainerNumbering, onSetContainerCount, onSetPersonsPerPortion = null, onSetApparaten = null, onOpenControle, onOpenLogboek, aantalBevindingen = 0, heeftPremium = false, dataConsent = false, onSetDataConsent, onSetHouseholdFacts, huishoudFeiten = null, onMoveCategoryOrder, onUpdateCookDiets, onUpdateCookDislikes, onTogglePremium, onClose }) {
   const hoofdDag = preferences.shoppingDay == null ? 6 : Number(preferences.shoppingDay);
   const extraDagen = winkelDagen(hoofdDag, preferences.shoppingDaysExtra).filter((d) => d !== hoofdDag);
   const [hoofddagOpen, setHoofddagOpen] = useState(false);
@@ -12384,6 +12406,38 @@ function SettingsModal({ household, members, preferences, cooks, onRename, onLog
               te weinig pas als het onder dat aantal blijft.
             </div>
             <PortieKeuze waarde={preferences.personsPerPortion || 1} onKies={onSetPersonsPerPortion} />
+          </div>
+        )}
+        {/* Keukenapparaten (v104). Niets ingesteld = alles mag. */}
+        {onSetApparaten && (
+          <div style={{ padding: "12px", borderBottom: `1px solid ${C.ceramic}` }}>
+            <div style={{ fontSize: 14, color: C.ink, marginBottom: 2 }}>Keukenapparaten</div>
+            <div style={{ fontSize: 11, color: C.inkSoft, marginBottom: 9, lineHeight: 1.45 }}>
+              {Array.isArray(preferences.apparaten)
+                ? "Het weekvoorstel slaat recepten over voor een apparaat dat jullie niet hebben."
+                : "Nog niet ingesteld: het weekvoorstel stelt alles voor. Tik aan wat jullie hebben."}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {APPARATEN.map((a) => {
+                const lijst = Array.isArray(preferences.apparaten) ? preferences.apparaten : [];
+                const aan = lijst.includes(a.id);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-pressed={aan}
+                    onClick={() => onSetApparaten(aan ? lijst.filter((x) => x !== a.id) : [...lijst, a.id])}
+                    style={{
+                      minHeight: 40, padding: "0 12px", borderRadius: 20, cursor: "pointer", fontFamily: FONT_BODY, fontSize: 13,
+                      background: aan ? C.successBg : "transparent", color: aan ? C.sage : C.ink,
+                      border: `1px solid ${aan ? C.sage : C.ceramicDark}`, fontWeight: aan ? 600 : 400,
+                    }}
+                  >
+                    {aan ? "\u2713 " : ""}{a.naam}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
         {/* Eén rij met de week erin, in plaats van een keuzelijst met één dag.
@@ -13803,6 +13857,42 @@ function maaltijdHistorie({ cookLog = [], weekmenu = {}, vandaag }) {
 }
 
 // Punten per recept, zonder de weekdag (die hangt van de dag af).
+// ---- Keukenapparaten (v104) ----
+// Welk apparaat een recept nodig heeft, afgeleid uit naam en bereiding. Heeft
+// het huishouden dat apparaat niet, dan stelt het weekvoorstel het niet voor.
+// Zolang er niets is ingesteld (null) wordt er niets weggefilterd.
+const APPARATEN = [
+  { id: "slowcooker", naam: "Slowcooker", woorden: /slow ?cooker|slowcook/ },
+  { id: "airfryer", naam: "Airfryer", woorden: /air ?fryer|heteluchtfriteuse/ },
+  { id: "oven", naam: "Oven", woorden: /\boven\b|ovenschaal|in de oven|voorverwarmde oven/ },
+  { id: "snelkookpan", naam: "Snelkookpan / multicooker", woorden: /snelkookpan|multicooker|instant ?pot/ },
+  { id: "staafmixer", naam: "Staafmixer of blender", woorden: /staafmixer|blender|pureer .*fijn|keukenmachine/ },
+];
+function receptApparaten(recept) {
+  const tekst = norm([recept && recept.name, ...((recept && recept.steps) || [])].join(" "));
+  return APPARATEN.filter((a) => a.woorden.test(tekst)).map((a) => a.id);
+}
+function kanMetApparaten(recept, apparaten) {
+  if (!Array.isArray(apparaten)) return true;
+  return receptApparaten(recept).every((id) => apparaten.includes(id));
+}
+
+// ---- Wat Pollepel deze maand opleverde (v104) ----
+// Alleen wat de app zeker weet, geen euro's: zonder prijzen zou dat gokken
+// zijn. Een kliekje opgegeten is een avond niet koken en een bakje niet
+// weggooien; dat is de winst die je zelf ziet.
+function maandOverzicht(cookLog = [], nu = new Date()) {
+  const sleutel = (d) => `${d.getFullYear()}-${d.getMonth()}`;
+  const dezeMaand = sleutel(nu);
+  const vorig = new Date(nu.getFullYear(), nu.getMonth() - 1, 1);
+  const vorigeMaand = sleutel(vorig);
+  const tel = (m) => {
+    const r = (cookLog || []).filter((e) => e && e.date && sleutel(new Date(e.date)) === m);
+    return { gekookt: r.filter((e) => !e.leftover).length, kliekjes: r.filter((e) => e.leftover).length };
+  };
+  return { nu: tel(dezeMaand), vorige: tel(vorigeMaand), maand: MAAND_LANG[nu.getMonth()] };
+}
+
 function voorstelBasis({ cookLog, weekmenu, recipes, vandaag }) {
   const historie = maaltijdHistorie({ cookLog, weekmenu, vandaag });
   const per = new Map();
