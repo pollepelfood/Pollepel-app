@@ -345,7 +345,7 @@ function applyTheme(dark) {
 // Versie van deze build. Staat onderaan Instellingen, zodat in één oogopslag
 // duidelijk is of een oplevering daadwerkelijk is aangekomen — in plaats van
 // te moeten raden of de browser nog iets ouds serveert.
-const APP_VERSIE = "v113 · 29 november 2026";
+const APP_VERSIE = "v115 · 29 november 2026";
 // Kort kenmerk van dit geopende exemplaar van de app. Staat de app op één
 // telefoon twee keer open (beginscherm én Safari), dan zie je dat in het
 // foutlogboek aan twee verschillende kenmerken.
@@ -11172,9 +11172,9 @@ function RecipeDetail({ recipe, isMine = true, onOordeel = null, onBack, onToggl
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: C.cardBg, border: `1px solid ${C.ceramicDark}`, borderRadius: 12, padding: "8px 12px", marginBottom: 14 }}>
         <span style={{ fontSize: 13, color: C.ink, display: "flex", alignItems: "center", gap: 6 }}><Users size={15} color={C.inkSoft} /> Aantal personen</span>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button onClick={() => setServings((s) => Math.max(1, s - 1))} style={{ width: 30, height: 30, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Minus size={14} /></button>
+          <button onClick={() => setServings((s) => Math.max(1, s - 1))} style={{ width: 44, height: 44, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, color: C.ink, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} aria-label="Minder personen"><Minus size={16} /></button>
           <span style={{ fontFamily: FONT_MONO, fontSize: 15, minWidth: 18, textAlign: "center" }}>{servings}</span>
-          <button onClick={() => setServings((s) => s + 1)} style={{ width: 30, height: 30, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} /></button>
+          <button onClick={() => setServings((s) => s + 1)} style={{ width: 44, height: 44, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, color: C.ink, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }} aria-label="Meer personen"><Plus size={16} /></button>
         </div>
       </div>
       {dozen > 0 && (
@@ -16159,6 +16159,10 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
   const [url, setUrl] = useState("");
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
+  // Het gekozen tabblad (v114): vulling C.blueBtn met leesbareInkt, niet C.blue
+  // met wit. C.blue is in het donkere thema lichtblauw: wit erop haalde 3,1:1.
+  // In donker tekent de vulling zich maar 1,95:1 af van het papier; de rand in
+  // C.blue (5,3:1) draagt daar het tabblad.
   const cameraInputRef = React.useRef(null);
   const galleryInputRef = React.useRef(null);
 
@@ -16193,7 +16197,7 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
           style={{
             flex: 1, padding: "8px 6px", borderRadius: 12, cursor: "pointer",
             border: `1.5px solid ${mode === "url" ? C.blue : C.ceramicDark}`,
-            background: mode === "url" ? C.blue : C.cardBg, color: mode === "url" ? "#fff" : C.ink,
+            background: mode === "url" ? C.blueBtn : C.cardBg, color: mode === "url" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
           }}
         >
@@ -16204,7 +16208,7 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
           style={{
             flex: 1, padding: "8px 6px", borderRadius: 12, cursor: "pointer",
             border: `1.5px solid ${mode === "text" ? C.blue : C.ceramicDark}`,
-            background: mode === "text" ? C.blue : C.cardBg, color: mode === "text" ? "#fff" : C.ink,
+            background: mode === "text" ? C.blueBtn : C.cardBg, color: mode === "text" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
           }}
         >
@@ -16215,7 +16219,7 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
           style={{
             flex: 1, padding: "8px 6px", borderRadius: 12, cursor: "pointer",
             border: `1.5px solid ${mode === "photo" ? C.blue : C.ceramicDark}`,
-            background: mode === "photo" ? C.blue : C.cardBg, color: mode === "photo" ? "#fff" : C.ink,
+            background: mode === "photo" ? C.blueBtn : C.cardBg, color: mode === "photo" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
           }}
         >

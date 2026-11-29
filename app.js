@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v113 \xB7 29 november 2026";
+const APP_VERSIE = "v115 \xB7 29 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -10701,9 +10701,9 @@ function RecipeDetail({ recipe, isMine = true, onOordeel = null, onBack, onToggl
         " Aantal personen"
       ] }),
       /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-        /* @__PURE__ */ jsx("button", { onClick: () => setServings((s) => Math.max(1, s - 1)), style: { width: 30, height: 30, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx(Minus, { size: 14 }) }),
+        /* @__PURE__ */ jsx("button", { onClick: () => setServings((s) => Math.max(1, s - 1)), style: { width: 44, height: 44, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, color: C.ink, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, "aria-label": "Minder personen", children: /* @__PURE__ */ jsx(Minus, { size: 16 }) }),
         /* @__PURE__ */ jsx("span", { style: { fontFamily: FONT_MONO, fontSize: 15, minWidth: 18, textAlign: "center" }, children: servings }),
-        /* @__PURE__ */ jsx("button", { onClick: () => setServings((s) => s + 1), style: { width: 30, height: 30, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx(Plus, { size: 14 }) })
+        /* @__PURE__ */ jsx("button", { onClick: () => setServings((s) => s + 1), style: { width: 44, height: 44, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, color: C.ink, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, "aria-label": "Meer personen", children: /* @__PURE__ */ jsx(Plus, { size: 16 }) })
       ] })
     ] }),
     dozen > 0 && /* @__PURE__ */ jsxs("div", { style: { fontSize: 11.5, color: C.inkSoft, margin: "-8px 2px 14px", lineHeight: 1.45 }, children: [
@@ -15410,8 +15410,8 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
             borderRadius: 12,
             cursor: "pointer",
             border: `1.5px solid ${mode === "url" ? C.blue : C.ceramicDark}`,
-            background: mode === "url" ? C.blue : C.cardBg,
-            color: mode === "url" ? "#fff" : C.ink,
+            background: mode === "url" ? C.blueBtn : C.cardBg,
+            color: mode === "url" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600,
             fontSize: 13,
             display: "flex",
@@ -15435,8 +15435,8 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
             borderRadius: 12,
             cursor: "pointer",
             border: `1.5px solid ${mode === "text" ? C.blue : C.ceramicDark}`,
-            background: mode === "text" ? C.blue : C.cardBg,
-            color: mode === "text" ? "#fff" : C.ink,
+            background: mode === "text" ? C.blueBtn : C.cardBg,
+            color: mode === "text" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600,
             fontSize: 13,
             display: "flex",
@@ -15460,8 +15460,8 @@ function ImportModal({ importing, error, onCancel, onImportText, onImportUrl, on
             borderRadius: 12,
             cursor: "pointer",
             border: `1.5px solid ${mode === "photo" ? C.blue : C.ceramicDark}`,
-            background: mode === "photo" ? C.blue : C.cardBg,
-            color: mode === "photo" ? "#fff" : C.ink,
+            background: mode === "photo" ? C.blueBtn : C.cardBg,
+            color: mode === "photo" ? leesbareInkt(C.blueBtn) : C.ink,
             fontWeight: 600,
             fontSize: 13,
             display: "flex",
