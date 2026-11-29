@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v105 \xB7 28 november 2026";
+const APP_VERSIE = "v107 \xB7 29 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -2214,6 +2214,86 @@ function schrijfOntdooid(map) {
     window.localStorage.setItem(ONTDOOID_SLEUTEL, JSON.stringify(schoon));
   } catch (e) {
   }
+}
+function AgvModal({ inventory = [], standaardPersonen = 2, onMaak, onClose }) {
+  const lijst = (soort) => inventory.filter((i) => agvSoort(i) === soort).sort((a, b) => (Number(b.current) > 0) - (Number(a.current) > 0) || (a.name || "").localeCompare(b.name || "", "nl"));
+  const opties = { aardappel: lijst("aardappel"), groente: lijst("groente"), vlees: lijst("vlees") };
+  const eerste = (d) => opties[d].find((i) => Number(i.current) > 0) || opties[d][0] || null;
+  const [keuze, setKeuze] = useState(() => ({
+    aardappel: eerste("aardappel") ? { id: eerste("aardappel").id, bereiding: "gekookt" } : null,
+    groente: eerste("groente") ? { id: eerste("groente").id, bereiding: "gekookt" } : null,
+    vlees: eerste("vlees") ? { id: eerste("vlees").id, bereiding: "pan" } : null
+  }));
+  const [personen, setPersonen] = useState(Math.max(1, standaardPersonen));
+  const zet = (d, v) => setKeuze((k) => ({ ...k, [d]: v }));
+  const volledig = Object.fromEntries(Object.entries(keuze).filter(([, v]) => v && v.id).map(([d, v]) => [d, { item: inventory.find((i) => i.id === v.id), bereiding: v.bereiding }]).filter(([, v]) => v.item));
+  const kan = Object.keys(volledig).length >= 2;
+  return /* @__PURE__ */ jsxs(Modal, { title: "AGV'tje samenstellen", onClose, children: [
+    /* @__PURE__ */ jsx("p", { style: { fontSize: 13, color: C.inkSoft, marginTop: 0, lineHeight: 1.5 }, children: "Kies uit je voorraad. Pollepel maakt er een recept van met hoeveelheden en stappen; dat kijk je na voor je het bewaart." }),
+    ["vlees", "groente", "aardappel"].map((d) => {
+      const deel = AGV_DELEN[d];
+      const k = keuze[d];
+      return /* @__PURE__ */ jsxs("div", { style: { marginBottom: 14 }, children: [
+        /* @__PURE__ */ jsx("label", { htmlFor: `agv-${d}`, style: { display: "block", fontSize: 13, fontWeight: 600, color: C.ink, marginBottom: 6 }, children: deel.label }),
+        /* @__PURE__ */ jsxs(
+          "select",
+          {
+            id: `agv-${d}`,
+            style: { ...inputStyle, width: "100%" },
+            value: k ? k.id : "",
+            onChange: (e) => zet(d, e.target.value ? { id: e.target.value, bereiding: k && k.bereiding || Object.keys(deel.bereidingen)[0] } : null),
+            children: [
+              /* @__PURE__ */ jsxs("option", { value: "", children: [
+                "Geen ",
+                deel.label.toLowerCase()
+              ] }),
+              opties[d].map((i) => /* @__PURE__ */ jsxs("option", { value: i.id, children: [
+                i.name,
+                Number(i.current) > 0 ? ` (${i.current} ${i.unit})` : " (op)"
+              ] }, i.id))
+            ]
+          }
+        ),
+        k && /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }, children: Object.entries(deel.bereidingen).map(([id]) => {
+          const aan = k.bereiding === id;
+          const tekst = { gekookt: "Koken", gebakken: "Bakken", puree: "Puree", oven: "Oven", pan: "Pan", airfryer: "Airfryer" }[id];
+          return /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": aan,
+              onClick: () => zet(d, { ...k, bereiding: id }),
+              style: {
+                minHeight: 40,
+                padding: "0 14px",
+                borderRadius: 20,
+                cursor: "pointer",
+                fontFamily: FONT_BODY,
+                fontSize: 13,
+                background: aan ? C.successBg : "transparent",
+                color: aan ? C.sage : C.ink,
+                border: `1px solid ${aan ? C.sage : C.ceramicDark}`,
+                fontWeight: aan ? 600 : 400
+              },
+              children: [
+                aan ? "\u2713 " : "",
+                tekst
+              ]
+            },
+            id
+          );
+        }) })
+      ] }, d);
+    }),
+    /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }, children: [
+      /* @__PURE__ */ jsx("span", { style: { fontSize: 13, fontWeight: 600, color: C.ink, flex: 1 }, children: "Voor hoeveel personen?" }),
+      /* @__PURE__ */ jsx("button", { type: "button", "aria-label": "Minder personen", onClick: () => setPersonen((p) => Math.max(1, p - 1)), style: { minWidth: 44, minHeight: 44, borderRadius: 12, border: `1px solid ${C.ceramicDark}`, background: "transparent", color: C.ink, cursor: "pointer" }, children: /* @__PURE__ */ jsx(Minus, { size: 16 }) }),
+      /* @__PURE__ */ jsx("span", { style: { minWidth: 24, textAlign: "center", fontFamily: FONT_MONO, fontSize: 15, color: C.ink }, children: personen }),
+      /* @__PURE__ */ jsx("button", { type: "button", "aria-label": "Meer personen", onClick: () => setPersonen((p) => Math.min(12, p + 1)), style: { minWidth: 44, minHeight: 44, borderRadius: 12, border: `1px solid ${C.ceramicDark}`, background: "transparent", color: C.ink, cursor: "pointer" }, children: /* @__PURE__ */ jsx(Plus, { size: 16 }) })
+    ] }),
+    /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, disabled: !kan, onClick: () => onMaak(maakAgvRecept({ keuzes: volledig, personen })), children: "Maak recept" }),
+    !kan && /* @__PURE__ */ jsx("p", { style: { fontSize: 12, color: C.inkSoft, margin: "8px 0 0" }, children: "Kies minstens twee van de drie." })
+  ] });
 }
 function MaandStrook({ overzicht }) {
   const { nu, vorige, maand } = overzicht || {};
@@ -5572,6 +5652,7 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
     if (naarKookboek) setTab("kookboek");
   };
   const [editingRecipe, setEditingRecipe] = useState(null);
+  const [agvOpen, setAgvOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [toast, setToast] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -8554,6 +8635,23 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           },
           onVerrasMe: verrasMeVanavond,
           onNaarWeekmenu: () => setTab("weekmenu")
+        }
+      ),
+      tab === "kookboek" && !openRecipe && /* @__PURE__ */ jsx("div", { style: { display: "flex", justifyContent: "flex-end", margin: "-4px 0 10px" }, children: /* @__PURE__ */ jsxs(GhostButton, { onClick: () => setAgvOpen(true), children: [
+        "\u{1F954}",
+        " AGV'tje samenstellen"
+      ] }) }),
+      agvOpen && /* @__PURE__ */ jsx(
+        AgvModal,
+        {
+          inventory,
+          standaardPersonen: (cooks || []).length || 2,
+          onClose: () => setAgvOpen(false),
+          onMaak: (draft) => {
+            setAgvOpen(false);
+            setEditingRecipe(draft);
+            showToast("Kijk het recept na en tik op Opslaan.");
+          }
         }
       ),
       !openRecipe && /* @__PURE__ */ jsx(
@@ -13192,6 +13290,85 @@ function maaltijdHistorie({ cookLog = [], weekmenu = {}, vandaag }) {
     uit.push(m);
   });
   return uit;
+}
+const AGV_DELEN = {
+  aardappel: {
+    label: "Aardappel",
+    vraag: "Welke aardappel?",
+    bereidingen: {
+      gekookt: { naam: "gekookte aardappelen", min: 20, stap: (n) => `Schil de ${n} en kook ze in ruim water met zout in 20 minuten gaar. Giet af en laat even droogstomen.` },
+      gebakken: { naam: "gebakken aardappeltjes", min: 30, stap: (n) => `Schil de ${n} en snijd in blokjes. Kook ze 8 minuten voor, giet af en bak ze in 20 minuten goudbruin in een pan met olie of boter. Breng op smaak met zout en peper.` },
+      puree: { naam: "aardappelpuree", min: 25, stap: (n) => `Schil de ${n} en kook ze in 20 minuten gaar. Giet af en stamp tot puree met een klontje boter en een scheut melk. Breng op smaak met zout, peper en eventueel nootmuskaat.` },
+      oven: { naam: "ovenaardappeltjes", min: 40, stap: (n) => `Verwarm de oven voor op 200 \xB0C. Snijd de ${n} in partjes, meng met olie, zout en peper en rooster ze 35 minuten in de oven. Halverwege omscheppen.` }
+    }
+  },
+  groente: {
+    label: "Groente",
+    vraag: "Welke groente?",
+    bereidingen: {
+      gekookt: { naam: "", min: 10, stap: (n) => `Maak de ${n} schoon en snijd in stukken of roosjes. Kook of stoom in 8 tot 10 minuten beetgaar en breng op smaak met zout en peper.` },
+      oven: { naam: "uit de oven", min: 25, stap: (n) => `Snijd de ${n} in stukken of roosjes, meng met olie, zout en peper en rooster 25 minuten op 200 \xB0C, tot de randjes bruin zijn.` },
+      gebakken: { naam: "gebakken", min: 12, stap: (n) => `Snijd de ${n} in stukken of roosjes en bak ze in 10 minuten beetgaar in een hete pan met olie. Breng op smaak met zout en peper.` }
+    }
+  },
+  vlees: {
+    label: "Vlees",
+    vraag: "Welk vlees?",
+    bereidingen: {
+      pan: { naam: "", min: 15, stap: (n) => `Laat de ${n} op kamertemperatuur komen. Bak in een pan met boter of olie op middelhoog vuur rondom bruin en gaar, ongeveer 12 tot 15 minuten. Kijk voor de precieze tijd op de verpakking.` },
+      oven: { naam: "", min: 25, stap: (n) => `Leg de ${n} in een ovenschaal en bak ze 25 minuten op 200 \xB0C, tot ze gaar zijn. Kijk voor de precieze tijd op de verpakking.` },
+      airfryer: { naam: "", min: 18, stap: (n) => `Bak de ${n} in de airfryer op 190 \xB0C in 15 tot 18 minuten gaar. Halverwege omdraaien. Kijk voor de precieze tijd op de verpakking.` }
+    }
+  }
+};
+function agvSoort(item) {
+  if (!item || item.sourceRecipeId || /^vriezer\s*:/i.test(item.name || "")) return null;
+  const n = norm(item.name);
+  const cat = normalizeCategory(item.category);
+  if (/aardappel|kriel|\bfriet|patat/.test(n) && !/kruiden|puree|chips/.test(n) && cat !== "Kruiden & specerijen") return "aardappel";
+  if (cat === "Vlees & vis" || /vlees|kip|gehakt|worst|schnitzel|karbonade|filet|lapjes|boomstam|burger|slavink|balletje/.test(n) && cat !== "Kruiden & specerijen") return "vlees";
+  if (cat === "Groente & fruit" && !/fruit|appel|peer|banaan|citroen|limoen|sinaasappel|aardbei|druif|knoflook|\bui\b|uien|gember|tomatenpuree|kruiden/.test(n)) return "groente";
+  return null;
+}
+function agvPerPersoon(soort, item) {
+  const u = (item.unit || "").toLowerCase();
+  const g = { aardappel: 250, groente: 200, vlees: 125 }[soort];
+  if (u === "g") return g;
+  if (u === "kg") return g / 1e3;
+  if (u === "stuks") {
+    const n = norm(item.name);
+    if (soort === "aardappel") return 3;
+    if (soort === "vlees") return 1;
+    return /bloemkool|broccoli|kool|pompoen|selderij/.test(n) ? 0.25 : 1;
+  }
+  return 1;
+}
+function maakAgvRecept({ keuzes, personen }) {
+  const delen = ["vlees", "groente", "aardappel"].filter((d) => keuzes[d] && keuzes[d].item);
+  const ingredients = delen.map((d) => {
+    const { item } = keuzes[d];
+    return { name: item.name, amount: round2(agvPerPersoon(d, item) * personen), unit: item.unit, inventoryItemId: item.id };
+  });
+  const naamVan = (d) => keuzes[d] ? keuzes[d].item.name : "";
+  const kl = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  const b = (d) => AGV_DELEN[d].bereidingen[keuzes[d].bereiding];
+  const stukken = [];
+  if (keuzes.vlees) stukken.push(naamVan("vlees"));
+  if (keuzes.groente) stukken.push(kl(naamVan("groente")) + (b("groente").naam ? ` ${b("groente").naam}` : ""));
+  if (keuzes.aardappel) stukken.push(keuzes.aardappel.bereiding === "puree" ? "aardappelpuree" : b("aardappel").naam);
+  const name = stukken.length > 1 ? `${stukken[0]} met ${stukken.slice(1).join(" en ")}` : stukken[0] || "AGV";
+  const volgorde = [...delen].sort((x, y) => b(y).min - b(x).min);
+  const steps = volgorde.map((d) => b(d).stap(kl(naamVan(d))));
+  steps.push("Schep alles op een bord en eet smakelijk.");
+  return {
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    emoji: "\u{1F37D}\uFE0F",
+    cookTime: Math.max(...delen.map((d) => b(d).min)) + 5,
+    servings: personen,
+    ingredients,
+    steps,
+    notes: "Samengesteld met de AGV-bouwer. Pas de hoeveelheden gerust aan."
+  };
 }
 const WINKEL_NAAM = {
   albert_heijn: "AH",
