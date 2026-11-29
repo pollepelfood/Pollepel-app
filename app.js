@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v110 \xB7 29 november 2026";
+const APP_VERSIE = "v113 \xB7 29 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -1009,6 +1009,15 @@ function findInventoryMatch(inventory, ing) {
     return s;
   };
   return [...kandidaten].sort((a, b) => score(b) - score(a))[0];
+}
+const PAKKET_NAAM = /verspakket|maaltijdpakket|kookpakket/i;
+function isHeelPakket(ing) {
+  return !!ing && PAKKET_NAAM.test(ing.name || "") && (ing.unit || "stuks").toLowerCase() === "stuks";
+}
+function pakketSchaal(recipe, scale = 1) {
+  const s = Number(scale) || 1;
+  if (!recipe || !(recipe.ingredients || []).some(isHeelPakket)) return s;
+  return Math.max(1, Math.ceil(s - 1e-9));
 }
 function stockVsNeed(item, ing, scale = 1) {
   if (!item) return null;
@@ -6310,12 +6319,22 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
       })) : [],
       steps: Array.isArray(raw.steps) ? raw.steps.filter(Boolean).map((s) => corrigeerSpelling(String(s).slice(0, 300))) : [],
       diets: Array.isArray(raw.diets) ? raw.diets.filter((d) => DIET_TAGS.includes(d)) : [],
+      // Sinds v113: bij een verspakket staat hier wat er in de doos zit.
+      notes: raw.notes ? corrigeerSpelling(String(raw.notes).slice(0, 600)) : "",
       community: false
     };
   };
+  const VERSPAKKET_REGELS = `
+VERSPAKKET \u2014 lees dit als het om \xE9\xE9n product uit de supermarkt gaat met de inhoud en "Zelf toevoegen" op het etiket (vaak met het woord verspakket, maaltijdpakket of kookpakket, bijv. "AH Lasagne verspakket"):
+- Zet het pakket zelf als \xC9\xC9N ingredi\xEBnt: de productnaam zoals op de verpakking, met "verspakket" erin (bijv. "AH Lasagne verspakket"), amount 1, unit "stuks". Zet de losse inhoud van de doos (groenten, kruidenmix, saus, pasta) NIET als ingredi\xEBnten.
+- Zet ALLES van "Zelf toevoegen" als losse ingredi\xEBnten, met hoeveelheid en eenheid. Begin met het vlees, de vis of de vleesvervanger. Gebruik de gewone productnaam en laat keuzes tussen haakjes weg: "300 g kip(dij)filetreepjes" wordt "Kipfiletreepjes", "2 el (olijf)olie" wordt "Olijfolie", "400 g (volkoren) spaghetti" wordt "Spaghetti". Water hoort er niet bij.
+- servings is het aantal personen op het pakket; bij "2-3 pers" neem je 3.
+- name is het gerecht zonder merk en zonder het woord verspakket (bijv. "Lasagne").
+- Voeg "notes" toe: "Verspakket. In de doos: <korte opsomming>." Noemt het etiket een VEGATIP of vervanging, zet daarachter: "Vega: <de tip>."
+- Een kaart uit een maaltijdbox (HelloFresh, Marley Spoon) is GEEN verspakket: daar staat alles los in de box, dus neem je beide lijsten samen als ingredi\xEBnten.`;
   const buildExtractionPrompt = (sourceText) => `Je bent een recept-extractor voor de kookboek-app "Pollepel". Zet de onderstaande brontekst om naar STRIKT GELDIGE, COMPACTE JSON (\xE9\xE9n regel, geen witruimte/inspringing, geen markdown-codeblok, geen uitleg ervoor of erna) volgens dit format:
 
-{"name":string,"emoji":"\xE9\xE9n relevante food-emoji","cookTime":integer(minuten),"servings":integer,"ingredients":[{"name":string,"amount":number,"unit":\xE9\xE9n van "stuks"|"g"|"kg"|"ml"|"l"|"eetlepel"|"theelepel"|"snufje"}],"steps":[string,...]}
+{"name":string,"emoji":"\xE9\xE9n relevante food-emoji","cookTime":integer(minuten),"servings":integer,"ingredients":[{"name":string,"amount":number,"unit":\xE9\xE9n van "stuks"|"g"|"kg"|"ml"|"l"|"eetlepel"|"theelepel"|"snufje"}],"steps":[string,...],"notes":string (optioneel)}
 
 Regels:
 - Herschrijf elke bereidingsstap kort (max ~15 woorden) en in je eigen woorden, niet letterlijk overnemen uit de bron.
@@ -6327,6 +6346,7 @@ Regels:
 - Kies per ingredi\xEBnt de dichtstbijzijnde toegestane eenheid; gebruik "stuks" als er geen duidelijke maateenheid is (bijv. "1 kopje" \u2248 240 ml).
 - Negeer reclame, menu's, reacties of andere tekst die niet bij het recept hoort.
 - Schat een redelijke kooktijd als die niet genoemd wordt.
+${VERSPAKKET_REGELS}
 - Antwoord ALLEEN met de JSON, niets anders.
 
 Brontekst:
@@ -6432,7 +6452,7 @@ ${sourceText.slice(0, 6e3)}
   };
   const buildPhotoExtractionPrompt = () => `Je bent een recept-extractor voor de kookboek-app "Pollepel". Op de afbeelding staat een recept (bijv. een kookboekpagina, maaltijdbox-kaart zoals HelloFresh, uitprint, verpakking of handgeschreven kaart). Lees de tekst op de foto en zet die om naar STRIKT GELDIGE, COMPACTE JSON (\xE9\xE9n regel, geen witruimte/inspringing, geen markdown-codeblok, geen uitleg ervoor of erna) volgens dit format:
 
-{"name":string,"emoji":"\xE9\xE9n relevante food-emoji","cookTime":integer(minuten),"servings":integer,"ingredients":[{"name":string,"amount":number,"unit":\xE9\xE9n van "stuks"|"g"|"kg"|"ml"|"l"|"eetlepel"|"theelepel"|"snufje"}],"steps":[string,...]}
+{"name":string,"emoji":"\xE9\xE9n relevante food-emoji","cookTime":integer(minuten),"servings":integer,"ingredients":[{"name":string,"amount":number,"unit":\xE9\xE9n van "stuks"|"g"|"kg"|"ml"|"l"|"eetlepel"|"theelepel"|"snufje"}],"steps":[string,...],"notes":string (optioneel)}
 
 Regels:
 - Herschrijf elke bereidingsstap kort (max ~12 woorden) en in je eigen woorden.
@@ -6440,7 +6460,8 @@ Regels:
 - Controleer voor je antwoordt zelf of de stappenvolgorde logisch is (niet iets gebruiken v\xF3\xF3r het is voorbereid) \u2014 corrigeer dit zo nodig, maar blijf zo dicht mogelijk bij de foto.
 - Negeer alles wat niet de kern van het recept is: voedingswaardetabel, allergenenlijst, "weetjes"/tips, contactgegevens, benodigdheden (pannen e.d.), en voetnootverwijzingen zoals cijfers tussen haakjes.
 - Maximaal 8 stappen en maximaal 16 ingredi\xEBnten \u2014 combineer of laat de minder essenti\xEBle weg als er meer op de foto staan. Dit moet compact blijven, belangrijker dan volledigheid.
-- Kies per ingredi\xEBnt de dichtstbijzijnde toegestane eenheid; gebruik "stuks" als er geen duidelijke maateenheid is. Bij een kaart met een "zelf toevoegen"-lijst: neem beide lijsten samen als ingredi\xEBnten.
+- Kies per ingredi\xEBnt de dichtstbijzijnde toegestane eenheid; gebruik "stuks" als er geen duidelijke maateenheid is.
+${VERSPAKKET_REGELS}
 - Als de foto onduidelijk, onvolledig of geen recept is, antwoord dan met {"error":"onleesbaar"}.
 - Antwoord ALLEEN met de JSON, niets anders.`;
   const describePhotoError = (code, detail) => {
@@ -8266,10 +8287,10 @@ Geef een kort, praktisch, gerust antwoord in het Nederlands (max ~80 woorden). G
       const recipe = recipes.find((r) => r.id === e.recipeId);
       if (!recipe) return null;
       if (e.extraServings) {
-        return { recipe, scale: Number(e.extraServings) / (recipe.servings || 1) };
+        return { recipe, scale: pakketSchaal(recipe, Number(e.extraServings) / (recipe.servings || 1)) };
       }
       const attendeeScale = isPremiumOn("householdRSVP") && e.attendees && e.attendees.length ? e.attendees.length / (recipe.servings || 1) : 1;
-      const scale = attendeeScale * (e.doublePortion ? 2 : 1);
+      const scale = pakketSchaal(recipe, attendeeScale * (e.doublePortion ? 2 : 1));
       return { recipe, scale };
     }).filter(Boolean);
     if (!plannedEntries.length) {
@@ -9842,9 +9863,12 @@ function KookboekView({ recipes, allRecipes, cookLog, query, setQuery, favOnly, 
           "aria-label": plusOpen ? "Menu sluiten" : "Nieuw recept toevoegen",
           "aria-expanded": plusOpen,
           style: {
+            // Dicht: 45, boven de onderbalk (40) maar onder elk venster (50),
+            // anders dekt hij af wat rechtsonder in een venster staat (v112).
+            // Open: 62, boven zijn eigen waas (59) en menu (61).
             position: "fixed",
             right: 16,
-            zIndex: 62,
+            zIndex: plusOpen ? 62 : 45,
             bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
             width: 56,
             height: 56,
@@ -10338,7 +10362,8 @@ function RecipeDetail({ recipe, isMine = true, onOordeel = null, onBack, onToggl
       releaseWakeLock();
     };
   }, []);
-  const scale = servings / (recipe.servings || 1);
+  const scale = pakketSchaal(recipe, servings / (recipe.servings || 1));
+  const dozen = (recipe.ingredients || []).some(isHeelPakket) ? scale : 0;
   const [vervangen, setVervangen] = useState([]);
   useEffect(() => {
     setVervangen([]);
@@ -10680,6 +10705,14 @@ function RecipeDetail({ recipe, isMine = true, onOordeel = null, onBack, onToggl
         /* @__PURE__ */ jsx("span", { style: { fontFamily: FONT_MONO, fontSize: 15, minWidth: 18, textAlign: "center" }, children: servings }),
         /* @__PURE__ */ jsx("button", { onClick: () => setServings((s) => s + 1), style: { width: 30, height: 30, borderRadius: 10, border: `1px solid ${C.ceramicDark}`, background: C.cardBg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx(Plus, { size: 14 }) })
       ] })
+    ] }),
+    dozen > 0 && /* @__PURE__ */ jsxs("div", { style: { fontSize: 11.5, color: C.inkSoft, margin: "-8px 2px 14px", lineHeight: 1.45 }, children: [
+      "Een verspakket kook je heel: de hoeveelheden zijn voor ",
+      dozen === 1 ? "\xE9\xE9n doos" : `${dozen} dozen`,
+      " ",
+      "(",
+      dozen * (recipe.servings || 1),
+      " personen), ook wat je zelf toevoegt."
     ] }),
     dislikeWarnings && dislikeWarnings.length > 0 && /* @__PURE__ */ jsx("div", { style: { background: C.warnBg, border: `1px solid ${C.brick}`, borderRadius: 12, padding: 12, marginBottom: 14 }, children: dislikeWarnings.map((w, idx) => /* @__PURE__ */ jsxs("div", { style: { fontSize: 13, color: C.brick, marginBottom: idx < dislikeWarnings.length - 1 ? 4 : 0 }, children: [
       "\u26A0\uFE0F Bevat ",
@@ -11910,6 +11943,12 @@ const GRATIS_FEATURES = [
   { key: "predictiveDepletion", label: "Voorspelde uitputting", description: "Inschatting wanneer iets op is, op basis van jullie eigen verbruik.", icon: "\u{1F4C9}" },
   { key: "householdRSVP", label: '"Wie eet er mee?"', description: "Per dag aangeven wie mee\xEBet \u2014 porties en boodschappen passen zich aan.", icon: "\u{1F64B}" }
 ];
+function schakelStijl(aan) {
+  return {
+    background: aan ? C.sage : C.ceramicDark,
+    boxShadow: `inset 0 0 0 1.5px ${aan ? C.sage : C.inkSoft}`
+  };
+}
 function CookDietRow({ name, preferences, onUpdate }) {
   const [open, setOpen] = useState(false);
   const active = (preferences?.diets || []).find((d) => d.name === name)?.tags || [];
@@ -12210,7 +12249,7 @@ ${link}`;
                     width: 40,
                     height: 24,
                     borderRadius: 20,
-                    background: aan ? C.sage : C.ceramicDark,
+                    ...schakelStijl(aan),
                     display: "flex",
                     alignItems: "center",
                     padding: 3,
@@ -12249,7 +12288,7 @@ ${link}`;
               flexShrink: 0,
               cursor: "pointer",
               border: "none",
-              background: preferences?.darkMode ? C.sage : C.ceramicDark,
+              ...schakelStijl(!!preferences?.darkMode),
               display: "flex",
               alignItems: "center",
               padding: 3,
@@ -12277,7 +12316,7 @@ ${link}`;
                 flexShrink: 0,
                 cursor: "pointer",
                 border: "none",
-                background: preferences.containerNumbering ? C.sage : C.ceramicDark,
+                ...schakelStijl(!!preferences.containerNumbering),
                 display: "flex",
                 alignItems: "center",
                 padding: 3,
@@ -12769,7 +12808,7 @@ function DataDelenModal({ household, dataConsent, onSetDataConsent, onSetHouseho
             onClick: () => schakel(!dataConsent),
             disabled: bezig,
             "aria-label": dataConsent ? "Meetellen uitzetten" : "Meetellen aanzetten",
-            style: { width: 44, height: 25, borderRadius: 20, background: dataConsent ? C.sage : C.ceramicDark, position: "relative", border: "none", cursor: bezig ? "default" : "pointer", transition: "background 0.15s", flexShrink: 0, opacity: bezig ? 0.6 : 1 },
+            style: { width: 44, height: 25, borderRadius: 20, ...schakelStijl(!!dataConsent), position: "relative", border: "none", cursor: bezig ? "default" : "pointer", transition: "background 0.15s", flexShrink: 0, opacity: bezig ? 0.6 : 1 },
             children: /* @__PURE__ */ jsx("div", { style: { position: "absolute", top: 2, left: dataConsent ? 21 : 2, width: 21, height: 21, borderRadius: "50%", background: "#fff", transition: "left 0.15s" } })
           }
         )
