@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pollepel · Wachtlijst</title>
+<meta name="description" content="Pollepel komt in het nieuwe jaar. Zet je op de wachtlijst en kook vanaf dag één mee.">
+<link rel="icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F7F1E6;--card:#FDFAF3;--ink:#2B2419;--soft:#6B6151;--blue:#1F3F66;--brick:#A84833;--sage:#56674D;--line:#E4DAC8;--okbg:#E8EDE2}
+@media (prefers-color-scheme: dark){:root{--paper:#1E1A15;--card:#2A251E;--ink:#F3ECDF;--soft:#B8AD99;--blue:#8FB0D8;--brick:#E58B74;--sage:#A9BC9C;--line:#3A332A;--okbg:#2C3527}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,sans-serif;line-height:1.5}
+main{max-width:560px;margin:0 auto;padding:48px 16px 64px}
+.merk{display:flex;align-items:center;gap:10px;font-family:Fraunces,serif;font-weight:700;font-size:22px;color:var(--blue)}
+h1{font-family:Fraunces,serif;font-size:clamp(38px,9vw,56px);line-height:1.05;margin:28px 0 14px;letter-spacing:-.01em}
+p.lead{font-size:18px;color:var(--soft);margin:0 0 28px}
+ul{list-style:none;padding:0;margin:0 0 32px;display:grid;gap:10px}
+li{background:var(--card);border-radius:14px;padding:14px 16px;font-size:15px}
+li b{display:block;font-size:16px}
+form{background:var(--card);border-radius:18px;padding:20px;display:grid;gap:12px}
+label{font-weight:600;font-size:15px}
+input[type=email]{font:inherit;font-size:17px;padding:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);width:100%;min-height:48px}
+button{font:inherit;font-weight:600;font-size:17px;min-height:50px;border:0;border-radius:999px;background:var(--brick);color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+.klein{font-size:13px;color:var(--soft);margin:0}
+.melding{border-radius:12px;padding:14px;font-size:15px}
+.ok{background:var(--okbg)}
+.fout{background:#F4E2CE;color:#7A2E1E}
+@media (prefers-color-scheme: dark){.fout{background:#4A2A22;color:#F4D3C8}}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<div class="merk">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="7" cy="7" rx="4.5" ry="3.5" transform="rotate(-45 7 7)"></ellipse><path d="M10 10l10 10"></path></svg>
+Pollepel
+</div>
+<h1>Doe als eerste mee.</h1>
+<p class="lead">Pollepel komt in het nieuwe jaar: één app voor je voorraad, je weekmenu en je boodschappen. Samen met je huisgenoten.</p>
+<ul>
+<li><b>Zoals jullie normaal eten</b>Een weekmenu dat voorstelt wat jullie vaak koken.</li>
+<li><b>Kliekjes met een nummer</b>Op een drukke avond stelt Pollepel het bakje uit de vriezer voor.</li>
+<li><b>Boodschappen die zichzelf bijhouden</b>Afvinken in de winkel zet het meteen in je voorraad.</li>
+</ul>
+<form id="f" novalidate>
+<label for="email">Je e-mailadres</label>
+<input id="email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="naam@voorbeeld.nl">
+<button id="knop" type="submit">Zet me op de wachtlijst</button>
+<p class="klein">We mailen je alleen als Pollepel live gaat. Geen nieuwsbrief, en we geven je adres aan niemand. Afmelden? Mail ons, dan halen we je adres weg.</p>
+<div id="uit" role="status" aria-live="polite"></div>
+</form>
+<p class="klein" style="margin-top:24px">Volg ons op Instagram: <a href="https://www.instagram.com/pollepel.app/">@pollepel.app</a></p>
+</main>
+<script>
+// Aanmelden gaat rechtstreeks naar de tabel "wachtlijst" in Supabase. Met de
+// publieke sleutel kan alleen worden toegevoegd, niet gelezen (zie v106-SQL).
+const URL_ = "https://ucevkzircawpapsrywfv.supabase.co/rest/v1/wachtlijst";
+const SLEUTEL = "sb_publishable_t0F12XeC1bPLzmZgvLWUeQ_CPat-lMn";
+const f = document.getElementById("f"), uit = document.getElementById("uit"), knop = document.getElementById("knop");
+const bron = new URLSearchParams(location.search).get("bron") || (document.referrer.includes("instagram") ? "instagram" : null);
+const toon = (t, ok) => { uit.className = "melding " + (ok ? "ok" : "fout"); uit.textContent = t; };
+f.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("email").value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toon("Dat lijkt geen e-mailadres. Kijk je het even na?", false); return; }
+  knop.disabled = true;
+  try {
+    const r = await fetch(URL_, {
+      method: "POST",
+      headers: { apikey: SLEUTEL, Authorization: "Bearer " + SLEUTEL, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ email, bron: bron ? bron.slice(0, 40) : null }),
+    });
+    if (r.ok || r.status === 409) {
+      toon(r.status === 409 ? "Je staat er al op. Tot in het nieuwe jaar!" : "Gelukt! Je hoort van ons zodra Pollepel live gaat.", true);
+      f.reset();
+    } else {
+      throw new Error("status " + r.status);
+    }
+  } catch (err) {
+    toon("Dat lukte niet. Probeer het zo nog eens.", false);
+  } finally {
+    knop.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
