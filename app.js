@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v107 \xB7 29 november 2026";
+const APP_VERSIE = "v108 \xB7 29 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -2215,7 +2215,7 @@ function schrijfOntdooid(map) {
   } catch (e) {
   }
 }
-function AgvModal({ inventory = [], standaardPersonen = 2, onMaak, onClose }) {
+function AgvModal({ inventory = [], standaardPersonen = 2, onMaak, onSpannender = null, onClose }) {
   const lijst = (soort) => inventory.filter((i) => agvSoort(i) === soort).sort((a, b) => (Number(b.current) > 0) - (Number(a.current) > 0) || (a.name || "").localeCompare(b.name || "", "nl"));
   const opties = { aardappel: lijst("aardappel"), groente: lijst("groente"), vlees: lijst("vlees") };
   const eerste = (d) => opties[d].find((i) => Number(i.current) > 0) || opties[d][0] || null;
@@ -2225,6 +2225,7 @@ function AgvModal({ inventory = [], standaardPersonen = 2, onMaak, onClose }) {
     vlees: eerste("vlees") ? { id: eerste("vlees").id, bereiding: "pan" } : null
   }));
   const [personen, setPersonen] = useState(Math.max(1, standaardPersonen));
+  const [saus, setSaus] = useState("geen");
   const zet = (d, v) => setKeuze((k) => ({ ...k, [d]: v }));
   const volledig = Object.fromEntries(Object.entries(keuze).filter(([, v]) => v && v.id).map(([d, v]) => [d, { item: inventory.find((i) => i.id === v.id), bereiding: v.bereiding }]).filter(([, v]) => v.item));
   const kan = Object.keys(volledig).length >= 2;
@@ -2285,14 +2286,187 @@ function AgvModal({ inventory = [], standaardPersonen = 2, onMaak, onClose }) {
         }) })
       ] }, d);
     }),
+    /* @__PURE__ */ jsxs("div", { style: { marginBottom: 14 }, children: [
+      /* @__PURE__ */ jsx("div", { style: { fontSize: 13, fontWeight: 600, color: C.ink, marginBottom: 6 }, children: "Sausje erbij?" }),
+      /* @__PURE__ */ jsx("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: Object.entries(AGV_SAUZEN).map(([id, d]) => {
+        const aan = saus === id;
+        return /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            "aria-pressed": aan,
+            onClick: () => setSaus(id),
+            style: {
+              minHeight: 40,
+              padding: "0 14px",
+              borderRadius: 20,
+              cursor: "pointer",
+              fontFamily: FONT_BODY,
+              fontSize: 13,
+              background: aan ? C.successBg : "transparent",
+              color: aan ? C.sage : C.ink,
+              border: `1px solid ${aan ? C.sage : C.ceramicDark}`,
+              fontWeight: aan ? 600 : 400
+            },
+            children: [
+              aan ? "\u2713 " : "",
+              d.label
+            ]
+          },
+          id
+        );
+      }) })
+    ] }),
     /* @__PURE__ */ jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }, children: [
       /* @__PURE__ */ jsx("span", { style: { fontSize: 13, fontWeight: 600, color: C.ink, flex: 1 }, children: "Voor hoeveel personen?" }),
       /* @__PURE__ */ jsx("button", { type: "button", "aria-label": "Minder personen", onClick: () => setPersonen((p) => Math.max(1, p - 1)), style: { minWidth: 44, minHeight: 44, borderRadius: 12, border: `1px solid ${C.ceramicDark}`, background: "transparent", color: C.ink, cursor: "pointer" }, children: /* @__PURE__ */ jsx(Minus, { size: 16 }) }),
       /* @__PURE__ */ jsx("span", { style: { minWidth: 24, textAlign: "center", fontFamily: FONT_MONO, fontSize: 15, color: C.ink }, children: personen }),
       /* @__PURE__ */ jsx("button", { type: "button", "aria-label": "Meer personen", onClick: () => setPersonen((p) => Math.min(12, p + 1)), style: { minWidth: 44, minHeight: 44, borderRadius: 12, border: `1px solid ${C.ceramicDark}`, background: "transparent", color: C.ink, cursor: "pointer" }, children: /* @__PURE__ */ jsx(Plus, { size: 16 }) })
     ] }),
-    /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, disabled: !kan, onClick: () => onMaak(maakAgvRecept({ keuzes: volledig, personen })), children: "Maak recept" }),
+    /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, disabled: !kan, onClick: () => onMaak(maakAgvRecept({ keuzes: volledig, personen, saus, inventory })), children: "Maak recept" }),
+    onSpannender && /* @__PURE__ */ jsx("div", { style: { marginTop: 8 }, children: /* @__PURE__ */ jsx(GhostButton, { full: true, disabled: !kan, onClick: () => onSpannender({
+      items: Object.values(volledig).map((v) => v.item),
+      personen,
+      wens: `Een AGV-gerecht (aardappel, groente, vlees)${saus !== "geen" ? ` met ${AGV_SAUZEN[saus].label.toLowerCase()}` : " met een passend sausje"}, maar verrassender dan gewoon koken.`
+    }), children: "\u2728 Maak het spannender (souschef)" }) }),
     !kan && /* @__PURE__ */ jsx("p", { style: { fontSize: 12, color: C.inkSoft, margin: "8px 0 0" }, children: "Kies minstens twee van de drie." })
+  ] });
+}
+function bouwIdeeenPrompt({ gekozen, voorraad, personen, wens, preferences }) {
+  const lijst = (xs) => xs.map((i) => `- ${i.name} (${i.current} ${i.unit})`).join("\n");
+  const apparaten = Array.isArray(preferences && preferences.apparaten) ? preferences.apparaten.join(", ") : "onbekend";
+  const afkeur = (preferences && preferences.dislikes || []).join(", ") || "geen";
+  const dieet = (preferences && preferences.diets || []).join(", ") || "geen";
+  return `Je bent de souschef van een Nederlands huishouden. Bedenk DRIE verschillende avondmaaltijden voor ${personen} personen.
+
+Gebruik in elk idee deze producten uit hun voorraad (zo veel mogelijk allemaal):
+${lijst(gekozen)}
+
+Ook in huis, mag je gebruiken:
+${voorraad.map((i) => i.name).join(", ") || "onbekend"}
+
+Je mag een paar producten toevoegen die ze NIET in huis hebben; die gaan op de boodschappenlijst. Houd dat beperkt.
+${wens ? `Wens: ${wens}
+` : ""}Keukenapparaten: ${apparaten}. Dieet: ${dieet}. Lusten ze niet: ${afkeur}.
+Huiselijk, haalbaar op een doordeweekse avond (max. 45 minuten actief), Nederlandse benamingen. Elk idee duidelijk anders (bijv. Hollands, oven, wereldkeuken). Een saus of dressing hoort erbij waar het past.
+
+Antwoord ALLEEN met JSON, geen uitleg ervoor of erna:
+{"ideeen":[{"name":"...","kort":"\xE9\xE9n zin waarom dit lekker is","cookTime":30,"servings":${personen},"ingredients":[{"name":"...","amount":250,"unit":"g"}],"steps":["..."]}]}
+Eenheden alleen: g, kg, ml, l, stuks, eetlepel, theelepel, snufje. Gebruik voor producten uit de voorraad exact hun naam.`;
+}
+function leesIdeeen(tekst) {
+  const a = tekst.indexOf("{"), b = tekst.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("geen JSON");
+  const d = JSON.parse(tekst.slice(a, b + 1));
+  const ideeen = (d.ideeen || d.ideas || []).filter((x) => x && x.name && Array.isArray(x.ingredients) && Array.isArray(x.steps) && x.steps.length);
+  if (!ideeen.length) throw new Error("geen idee\xEBn");
+  return ideeen.slice(0, 3).map((x) => ({
+    name: String(x.name).slice(0, 120),
+    kort: String(x.kort || "").slice(0, 200),
+    cookTime: Math.max(5, Math.min(240, Number(x.cookTime) || 30)),
+    servings: Math.max(1, Math.min(12, Number(x.servings) || 2)),
+    ingredients: x.ingredients.slice(0, 25).map((i) => ({ name: String(i && i.name || "").slice(0, 80), amount: Number(i && i.amount) || 0, unit: String(i && i.unit || "stuks").toLowerCase() })).filter((i) => i.name),
+    steps: x.steps.slice(0, 12).map((t) => String(t).slice(0, 600))
+  }));
+}
+function SouschefIdeeenModal({ inventory = [], preferences = {}, start = null, standaardPersonen = 2, askClaude, onKies, onClose }) {
+  const kanKiezen = inventory.filter((i) => Number(i.current) > 0 && !isKliekjeProduct(i) && !/^vriezer\s*:/i.test(i.name || "")).sort((a, b) => (a.name || "").localeCompare(b.name || "", "nl"));
+  const metStart = !!(start && start.items && start.items.length);
+  const [gekozen, setGekozen] = useState(() => metStart ? start.items.map((i) => i.id) : []);
+  const [zoek, setZoek] = useState("");
+  const personen = start && start.personen || Math.max(1, standaardPersonen);
+  const [stap, setStap] = useState(metStart ? "bezig" : "kies");
+  const [ideeen, setIdeeen] = useState([]);
+  const [fout, setFout] = useState("");
+  const vraag = async (ids) => {
+    setStap("bezig");
+    setFout("");
+    const sel = inventory.filter((i) => ids.includes(i.id));
+    const prompt = bouwIdeeenPrompt({
+      gekozen: sel,
+      voorraad: kanKiezen.filter((i) => !ids.includes(i.id)).slice(0, 60),
+      personen,
+      wens: start && start.wens,
+      preferences
+    });
+    try {
+      let lijst;
+      try {
+        lijst = leesIdeeen(await askClaude(prompt, 3500, true));
+      } catch (e) {
+        if (e && e.status) throw e;
+        lijst = leesIdeeen(await askClaude(prompt, 3500, true));
+      }
+      setIdeeen(lijst);
+      setStap("ideeen");
+    } catch (e) {
+      console.warn("Souschef-idee\xEBn mislukt:", e && e.message);
+      setFout(e && e.status === 429 ? "Je hebt de souschef vandaag al vaak gevraagd. Probeer het morgen weer, of gebruik de AGV-bouwer." : "De souschef is nu niet bereikbaar. Probeer het later opnieuw, of gebruik de AGV-bouwer.");
+      setStap("fout");
+    }
+  };
+  useEffect(() => {
+    if (metStart) vraag(gekozen);
+  }, []);
+  const zichtbaar = kanKiezen.filter((i) => !zoek.trim() || norm(i.name).includes(norm(zoek)));
+  return /* @__PURE__ */ jsxs(Modal, { title: "Maak hier iets van", onClose, children: [
+    stap === "kies" && /* @__PURE__ */ jsxs(Fragment, { children: [
+      /* @__PURE__ */ jsx("p", { style: { fontSize: 13, color: C.inkSoft, marginTop: 0, lineHeight: 1.5 }, children: "Vink aan wat op moet (hoogstens 6). De souschef bedenkt drie idee\xEBn met wat je in huis hebt." }),
+      /* @__PURE__ */ jsx(
+        "input",
+        {
+          style: { ...inputStyle, marginBottom: 10 },
+          placeholder: "Zoeken in je voorraad\u2026",
+          "aria-label": "Zoeken in je voorraad",
+          value: zoek,
+          onChange: (e) => setZoek(e.target.value)
+        }
+      ),
+      /* @__PURE__ */ jsx("div", { style: { maxHeight: "42vh", overflowY: "auto", marginBottom: 12 }, children: zichtbaar.map((i) => {
+        const aan = gekozen.includes(i.id);
+        const vol = !aan && gekozen.length >= 6;
+        return /* @__PURE__ */ jsxs("label", { style: { display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: "4px 2px", fontSize: 14, color: vol ? C.inkSoft : C.ink, cursor: vol ? "default" : "pointer" }, children: [
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "checkbox",
+              checked: aan,
+              disabled: vol,
+              onChange: () => setGekozen((g) => aan ? g.filter((x) => x !== i.id) : [...g, i.id]),
+              style: { width: 20, height: 20 }
+            }
+          ),
+          /* @__PURE__ */ jsx("span", { style: { flex: 1 }, children: i.name }),
+          /* @__PURE__ */ jsxs("span", { style: { fontSize: 11, color: C.inkSoft, fontFamily: FONT_MONO }, children: [
+            i.current,
+            " ",
+            i.unit
+          ] })
+        ] }, i.id);
+      }) }),
+      /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, disabled: !gekozen.length, onClick: () => vraag(gekozen), children: "\u2728 Bedenk 3 idee\xEBn" })
+    ] }),
+    stap === "bezig" && /* @__PURE__ */ jsx("p", { style: { fontSize: 14, color: C.ink, textAlign: "center", padding: "30px 0" }, children: "De souschef denkt na\u2026 dit duurt zo'n 20 seconden." }),
+    stap === "fout" && /* @__PURE__ */ jsxs(Fragment, { children: [
+      /* @__PURE__ */ jsx("p", { style: { fontSize: 14, color: C.ink, lineHeight: 1.5 }, children: fout }),
+      /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, onClick: () => vraag(gekozen), children: "Opnieuw proberen" })
+    ] }),
+    stap === "ideeen" && /* @__PURE__ */ jsxs(Fragment, { children: [
+      ideeen.map((idee, n) => {
+        const missend = idee.ingredients.filter((ing) => !isPantryBasic(ing.name) && !findInventoryMatch(inventory, ing));
+        return /* @__PURE__ */ jsxs("div", { style: { background: C.cardBg, border: `1px solid ${C.ceramicDark}`, borderRadius: 14, padding: "12px 14px", marginBottom: 10 }, children: [
+          /* @__PURE__ */ jsx("div", { style: { fontSize: 15, fontWeight: 600, color: C.ink }, children: idee.name }),
+          idee.kort && /* @__PURE__ */ jsx("div", { style: { fontSize: 13, color: C.inkSoft, marginTop: 3, lineHeight: 1.45 }, children: idee.kort }),
+          /* @__PURE__ */ jsxs("div", { style: { fontSize: 12, color: C.inkSoft, marginTop: 6 }, children: [
+            idee.cookTime,
+            " min \xB7 ",
+            missend.length ? `nog kopen: ${missend.map((m) => m.name.toLowerCase()).join(", ")}` : "alles in huis"
+          ] }),
+          /* @__PURE__ */ jsx("div", { style: { marginTop: 10 }, children: /* @__PURE__ */ jsx(PrimaryButton, { tone: "sage", full: true, onClick: () => onKies(idee), children: "Dit wordt het" }) })
+        ] }, n);
+      }),
+      /* @__PURE__ */ jsx(GhostButton, { full: true, onClick: () => vraag(gekozen), children: "Drie andere idee\xEBn" })
+    ] })
   ] });
 }
 function MaandStrook({ overzicht }) {
@@ -5653,6 +5827,7 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
   };
   const [editingRecipe, setEditingRecipe] = useState(null);
   const [agvOpen, setAgvOpen] = useState(false);
+  const [ideeenStart, setIdeeenStart] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const [toast, setToast] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -8637,9 +8812,12 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           onNaarWeekmenu: () => setTab("weekmenu")
         }
       ),
-      tab === "kookboek" && !openRecipe && /* @__PURE__ */ jsx("div", { style: { display: "flex", justifyContent: "flex-end", margin: "-4px 0 10px" }, children: /* @__PURE__ */ jsxs(GhostButton, { onClick: () => setAgvOpen(true), children: [
-        "\u{1F954}",
-        " AGV'tje samenstellen"
+      tab === "kookboek" && !openRecipe && /* @__PURE__ */ jsx("div", { style: { display: "flex", justifyContent: "flex-end", margin: "-4px 0 10px" }, children: /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }, children: [
+        /* @__PURE__ */ jsx(GhostButton, { onClick: () => setIdeeenStart({}), children: "\u2728 Maak hier iets van" }),
+        /* @__PURE__ */ jsxs(GhostButton, { onClick: () => setAgvOpen(true), children: [
+          "\u{1F954}",
+          " AGV'tje samenstellen"
+        ] })
       ] }) }),
       agvOpen && /* @__PURE__ */ jsx(
         AgvModal,
@@ -8651,6 +8829,37 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
             setAgvOpen(false);
             setEditingRecipe(draft);
             showToast("Kijk het recept na en tik op Opslaan.");
+          },
+          onSpannender: (start) => {
+            setAgvOpen(false);
+            setIdeeenStart(start);
+          }
+        }
+      ),
+      ideeenStart && /* @__PURE__ */ jsx(
+        SouschefIdeeenModal,
+        {
+          inventory,
+          preferences,
+          start: ideeenStart.items ? ideeenStart : null,
+          standaardPersonen: (cooks || []).length || 2,
+          askClaude,
+          onClose: () => setIdeeenStart(null),
+          onKies: (idee) => {
+            setIdeeenStart(null);
+            setEditingRecipe({
+              name: idee.name,
+              emoji: suggestEmoji(idee.name),
+              cookTime: idee.cookTime,
+              servings: idee.servings,
+              ingredients: idee.ingredients.map((ing) => {
+                const m = findInventoryMatch(inventory, ing);
+                return m ? { ...ing, inventoryItemId: m.id } : ing;
+              }),
+              steps: idee.steps,
+              notes: idee.kort ? `Bedacht door de souschef: ${idee.kort}` : "Bedacht door de souschef."
+            });
+            showToast("Kijk het recept na en tik op Opslaan. Wat je mist zet je daarna vanuit het recept op je lijst.");
           }
         }
       ),
@@ -13321,6 +13530,34 @@ const AGV_DELEN = {
     }
   }
 };
+const AGV_SAUZEN = {
+  geen: { label: "Geen" },
+  jus: {
+    label: "Jus",
+    ingr: [["Jus (poeder)", 10, "g"]],
+    stap: "Jus: los het juspoeder op in heet water (zie de verpakking) en laat al roerend even doorkoken tot het bindt."
+  },
+  kaas: {
+    label: "Kaassaus",
+    ingr: [["Roomboter", 10, "g"], ["Bloem", 8, "g"], ["Melk", 100, "ml"], ["Geraspte kaas", 30, "g"]],
+    stap: "Kaassaus: smelt de boter, roer de bloem erdoor en laat 1 minuut garen. Voeg al roerend de melk toe tot een gladde saus en smelt de kaas erin. Breng op smaak met peper en nootmuskaat."
+  },
+  champignon: {
+    label: "Champignonroomsaus",
+    ingr: [["Champignons", 60, "g"], ["Kookroom", 60, "ml"], ["Bouillonblokje", 0.25, "stuks"]],
+    stap: "Champignonroomsaus: bak de gesneden champignons bruin in een pan met wat boter. Voeg de kookroom en het verkruimelde bouillonblokje toe en laat 5 minuten inkoken. Breng op smaak met peper."
+  },
+  mosterd: {
+    label: "Mosterd-roomsaus",
+    ingr: [["Kookroom", 60, "ml"], ["Mosterd", 8, "g"]],
+    stap: "Mosterd-roomsaus: verwarm de kookroom met de mosterd in een steelpannetje en laat 3 minuten zachtjes inkoken. Breng op smaak met peper en eventueel wat honing."
+  },
+  boter: {
+    label: "Bruine boter",
+    ingr: [["Roomboter", 15, "g"]],
+    stap: "Bruine boter: smelt de boter in een pannetje en laat hem lichtbruin en nootachtig worden. Schep over de groente en aardappelen."
+  }
+};
 function agvSoort(item) {
   if (!item || item.sourceRecipeId || /^vriezer\s*:/i.test(item.name || "")) return null;
   const n = norm(item.name);
@@ -13343,7 +13580,7 @@ function agvPerPersoon(soort, item) {
   }
   return 1;
 }
-function maakAgvRecept({ keuzes, personen }) {
+function maakAgvRecept({ keuzes, personen, saus = "geen", inventory = [] }) {
   const delen = ["vlees", "groente", "aardappel"].filter((d) => keuzes[d] && keuzes[d].item);
   const ingredients = delen.map((d) => {
     const { item } = keuzes[d];
@@ -13356,12 +13593,26 @@ function maakAgvRecept({ keuzes, personen }) {
   if (keuzes.vlees) stukken.push(naamVan("vlees"));
   if (keuzes.groente) stukken.push(kl(naamVan("groente")) + (b("groente").naam ? ` ${b("groente").naam}` : ""));
   if (keuzes.aardappel) stukken.push(keuzes.aardappel.bereiding === "puree" ? "aardappelpuree" : b("aardappel").naam);
-  const name = stukken.length > 1 ? `${stukken[0]} met ${stukken.slice(1).join(" en ")}` : stukken[0] || "AGV";
+  const sausVoorNaam = AGV_SAUZEN[saus] && AGV_SAUZEN[saus].ingr ? AGV_SAUZEN[saus].label.toLowerCase() : null;
+  if (sausVoorNaam) stukken.push(sausVoorNaam);
+  const rest = stukken.slice(1);
+  const opsomming = rest.length > 1 ? `${rest.slice(0, -1).join(", ")} en ${rest[rest.length - 1]}` : rest[0];
+  const name = rest.length ? `${stukken[0]} met ${opsomming}` : stukken[0] || "AGV";
   const volgorde = [...delen].sort((x, y) => b(y).min - b(x).min);
   const steps = volgorde.map((d) => b(d).stap(kl(naamVan(d))));
+  const sausDef = AGV_SAUZEN[saus] && AGV_SAUZEN[saus].ingr ? AGV_SAUZEN[saus] : null;
+  if (sausDef) {
+    sausDef.ingr.forEach(([n, a, u]) => {
+      const ing = { name: n, amount: round2(a * personen), unit: u };
+      const m = findInventoryMatch(inventory, ing);
+      ingredients.push(m ? { ...ing, inventoryItemId: m.id } : ing);
+    });
+    steps.push(sausDef.stap);
+  }
   steps.push("Schep alles op een bord en eet smakelijk.");
+  const metSaus = name;
   return {
-    name: name.charAt(0).toUpperCase() + name.slice(1),
+    name: metSaus.charAt(0).toUpperCase() + metSaus.slice(1),
     emoji: "\u{1F37D}\uFE0F",
     cookTime: Math.max(...delen.map((d) => b(d).min)) + 5,
     servings: personen,
