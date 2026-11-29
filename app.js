@@ -361,7 +361,7 @@ function applyTheme(dark) {
     document.body.style.color = tekst;
   }
 }
-const APP_VERSIE = "v108 \xB7 29 november 2026";
+const APP_VERSIE = "v109 \xB7 29 november 2026";
 const SESSIE = Math.random().toString(36).slice(2, 6);
 const kookverslag = (tekst) => {
   try {
@@ -5828,6 +5828,7 @@ function AppInner({ household = null, members = [], onLogout = null, onRenameHou
   const [editingRecipe, setEditingRecipe] = useState(null);
   const [agvOpen, setAgvOpen] = useState(false);
   const [ideeenStart, setIdeeenStart] = useState(null);
+  const [planDag, setPlanDag] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const [toast, setToast] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -7050,6 +7051,11 @@ Geef een kort, praktisch, gerust antwoord in het Nederlands (max ~80 woorden). G
         } else {
           const newId = await window.dataAPI.recipes.create({ ...recipe, favorite: false, community: false });
           setRecipes([...recipes, { ...recipe, id: newId, favorite: false, community: false }]);
+          if (planDag) {
+            setDayRecipe(planDag, newId);
+            setPlanDag(null);
+            showToast(`${recipe.name} staat in je weekmenu.`);
+          }
         }
         setSaveError((v) => v && v.key === "receptOpslaan" ? null : v);
       } catch (e) {
@@ -7060,7 +7066,14 @@ Geef een kort, praktisch, gerust antwoord in het Nederlands (max ~80 woorden). G
     } else {
       let next;
       if (recipe.id) next = recipes.map((r) => r.id === recipe.id ? recipe : r);
-      else next = [...recipes, { ...recipe, id: uid(), favorite: false, community: false }];
+      else {
+        const nieuwId = uid();
+        next = [...recipes, { ...recipe, id: nieuwId, favorite: false, community: false }];
+        if (planDag) {
+          setDayRecipe(planDag, nieuwId);
+          setPlanDag(null);
+        }
+      }
       persist("recipes", next, setRecipes);
     }
     setEditingRecipe(null);
@@ -8812,19 +8825,15 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           onNaarWeekmenu: () => setTab("weekmenu")
         }
       ),
-      tab === "kookboek" && !openRecipe && /* @__PURE__ */ jsx("div", { style: { display: "flex", justifyContent: "flex-end", margin: "-4px 0 10px" }, children: /* @__PURE__ */ jsxs("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }, children: [
-        /* @__PURE__ */ jsx(GhostButton, { onClick: () => setIdeeenStart({}), children: "\u2728 Maak hier iets van" }),
-        /* @__PURE__ */ jsxs(GhostButton, { onClick: () => setAgvOpen(true), children: [
-          "\u{1F954}",
-          " AGV'tje samenstellen"
-        ] })
-      ] }) }),
       agvOpen && /* @__PURE__ */ jsx(
         AgvModal,
         {
           inventory,
           standaardPersonen: (cooks || []).length || 2,
-          onClose: () => setAgvOpen(false),
+          onClose: () => {
+            setAgvOpen(false);
+            setPlanDag(null);
+          },
           onMaak: (draft) => {
             setAgvOpen(false);
             setEditingRecipe(draft);
@@ -8844,7 +8853,10 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           start: ideeenStart.items ? ideeenStart : null,
           standaardPersonen: (cooks || []).length || 2,
           askClaude,
-          onClose: () => setIdeeenStart(null),
+          onClose: () => {
+            setIdeeenStart(null);
+            setPlanDag(null);
+          },
           onKies: (idee) => {
             setIdeeenStart(null);
             setEditingRecipe({
@@ -8894,6 +8906,8 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           onOpen: (id) => openRecipeVanuit(id),
           onToggleFav: toggleFavorite,
           onNew: () => setEditingRecipe({}),
+          onIdeeen: () => setIdeeenStart({}),
+          onAgv: () => setAgvOpen(true),
           onImport: () => {
             setImportError("");
             setImportOpen(true);
@@ -9076,6 +9090,16 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
         inventory,
         onPick: (recipeId, leftoverItemId) => setDayRecipe(pickerDay, recipeId, leftoverItemId),
         onPickOffNight: () => setDayOffNight(pickerDay),
+        onIdeeen: () => {
+          setPlanDag(pickerDay);
+          setPickerDay(null);
+          setIdeeenStart({});
+        },
+        onAgv: () => {
+          setPlanDag(pickerDay);
+          setPickerDay(null);
+          setAgvOpen(true);
+        },
         onClose: () => setPickerDay(null)
       }
     ),
@@ -9313,7 +9337,10 @@ CONTROLEER JEZELF VOORDAT JE ANTWOORDT. Loop je ingredi\xEBntenlijst na en vraag
           setImportError("");
           setImportOpen(true);
         },
-        onCancel: () => setEditingRecipe(null),
+        onCancel: () => {
+          setEditingRecipe(null);
+          setPlanDag(null);
+        },
         onSave: saveRecipe
       }
     ),
@@ -9509,7 +9536,8 @@ function SeasonalAndSurpriseBar({ recipes, inventory, onOpen, showToast }) {
     ] })
   ] });
 }
-function KookboekView({ recipes, allRecipes, cookLog, query, setQuery, favOnly, setFavOnly, maxCookTime, setMaxCookTime, dietOnly, setDietOnly, activeDietTags, bookMode, setBookMode, view, setView, inventory, onOpen, onToggleFav, onNew, onImport, onDuplicate, showToast }) {
+function KookboekView({ recipes, allRecipes, cookLog, query, setQuery, favOnly, setFavOnly, maxCookTime, setMaxCookTime, dietOnly, setDietOnly, activeDietTags, bookMode, setBookMode, view, setView, inventory, onOpen, onToggleFav, onNew, onIdeeen = null, onAgv = null, onImport, onDuplicate, showToast }) {
+  const [plusOpen, setPlusOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const zoekt = query.trim().length > 0;
   const tellingen = useMemo(() => {
@@ -9747,15 +9775,58 @@ function KookboekView({ recipes, allRecipes, cookLog, query, setQuery, favOnly, 
         query,
         "\u201D."
       ] }) : view === "favoriet" ? /* @__PURE__ */ jsx(Fragment, { children: "Nog geen favorieten. Tik op de ster bij een recept om het hier te bewaren." }) : view === "seizoen" ? /* @__PURE__ */ jsx(Fragment, { children: "Geen van je recepten gebruikt typische producten van deze maand." }) : view === "kan" ? /* @__PURE__ */ jsx(Fragment, { children: "Je kunt op dit moment niets volledig maken. Vul je voorraad aan, of kijk bij \u201CAlles\u201D wat er dichtbij komt." }) : /* @__PURE__ */ jsx(Fragment, { children: "Je kookboek is nog leeg. Tik op de plusknop om je eerste recept toe te voegen." }) }),
+      bookMode === "mine" && plusOpen && /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("div", { onClick: () => setPlusOpen(false), "aria-hidden": "true", style: { position: "fixed", inset: 0, background: "rgba(43,36,25,0.45)", zIndex: 59 } }),
+        /* @__PURE__ */ jsx("div", { role: "menu", style: {
+          position: "fixed",
+          right: 16,
+          zIndex: 61,
+          bottom: "calc(152px + env(safe-area-inset-bottom, 0px))",
+          width: 270,
+          maxWidth: "calc(100vw - 32px)",
+          background: C.cardBg,
+          borderRadius: 18,
+          padding: 8,
+          boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
+          display: "flex",
+          flexDirection: "column"
+        }, children: [
+          onIdeeen && { soort: "ideeen", titel: "Iets van je voorraad", uitleg: "3 idee\xEBn van de souschef", doe: onIdeeen },
+          onAgv && { soort: "agv", titel: "AGV'tje", uitleg: "aardappel, groente, vlees", doe: onAgv },
+          { soort: "nieuw", titel: "Nieuw recept", uitleg: "zelf invullen, link of foto", doe: onNew, lijn: true }
+        ].filter(Boolean).map((o) => /* @__PURE__ */ jsxs(React.Fragment, { children: [
+          o.lijn && (onIdeeen || onAgv) && /* @__PURE__ */ jsx("div", { style: { height: 1, background: C.ceramicDark, margin: "4px 10px" } }),
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              onClick: () => {
+                setPlusOpen(false);
+                o.doe();
+              },
+              style: { display: "flex", alignItems: "center", gap: 12, minHeight: 56, padding: "8px 10px", border: "none", background: "transparent", borderRadius: 12, textAlign: "left", fontFamily: FONT_BODY, color: C.ink, cursor: "pointer" },
+              children: [
+                /* @__PURE__ */ jsx("span", { style: { color: C.blue, display: "flex" }, children: /* @__PURE__ */ jsx(MaakIcoon, { soort: o.soort }) }),
+                /* @__PURE__ */ jsxs("span", { style: { display: "flex", flexDirection: "column" }, children: [
+                  /* @__PURE__ */ jsx("span", { style: { fontSize: 15, fontWeight: 600 }, children: o.titel }),
+                  /* @__PURE__ */ jsx("span", { style: { fontSize: 12, color: C.inkSoft }, children: o.uitleg })
+                ] })
+              ]
+            }
+          )
+        ] }, o.soort)) })
+      ] }),
       bookMode === "mine" && /* @__PURE__ */ jsx(
         "button",
         {
-          onClick: onNew,
-          "aria-label": "Nieuw recept toevoegen",
+          onClick: () => onIdeeen || onAgv ? setPlusOpen((v) => !v) : onNew(),
+          "aria-label": plusOpen ? "Menu sluiten" : "Nieuw recept toevoegen",
+          "aria-expanded": plusOpen,
           style: {
             position: "fixed",
             right: 16,
-            zIndex: 60,
+            zIndex: 62,
             bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
             width: 56,
             height: 56,
@@ -9769,7 +9840,7 @@ function KookboekView({ recipes, allRecipes, cookLog, query, setQuery, favOnly, 
             justifyContent: "center",
             boxShadow: "0 4px 14px rgba(21,44,72,0.28)"
           },
-          children: /* @__PURE__ */ jsx(Plus, { size: 26 })
+          children: plusOpen ? /* @__PURE__ */ jsx(X, { size: 24 }) : /* @__PURE__ */ jsx(Plus, { size: 26 })
         }
       )
     ] })
@@ -13303,7 +13374,50 @@ function FridgeMagnetView({ household, onClose }) {
     ] })
   ] });
 }
-function RecipePickerModal({ recipes, inventory, onPick, onPickOffNight, onClose }) {
+function MaakIcoon({ soort, size = 22 }) {
+  const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" };
+  if (soort === "ideeen") return /* @__PURE__ */ jsxs("svg", { ...p, children: [
+    /* @__PURE__ */ jsx("path", { d: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" }),
+    /* @__PURE__ */ jsx("path", { d: "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" })
+  ] });
+  if (soort === "agv") return /* @__PURE__ */ jsxs("svg", { ...p, children: [
+    /* @__PURE__ */ jsx("circle", { cx: "12", cy: "13", r: "8" }),
+    /* @__PURE__ */ jsx("path", { d: "M12 5v8l5 3" })
+  ] });
+  return /* @__PURE__ */ jsxs("svg", { ...p, children: [
+    /* @__PURE__ */ jsx("path", { d: "M5 4h11l3 3v13H5z" }),
+    /* @__PURE__ */ jsx("path", { d: "M9 12h6M12 9v6" })
+  ] });
+}
+function MaakTegel({ icoon, titel, uitleg, onClick }) {
+  return /* @__PURE__ */ jsxs(
+    "button",
+    {
+      type: "button",
+      onClick,
+      style: {
+        textAlign: "left",
+        background: C.cardBg,
+        border: `1px solid ${C.ceramicDark}`,
+        borderRadius: 16,
+        padding: 12,
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        minHeight: 92,
+        cursor: "pointer",
+        fontFamily: FONT_BODY,
+        color: C.blue
+      },
+      children: [
+        /* @__PURE__ */ jsx(MaakIcoon, { soort: icoon }),
+        /* @__PURE__ */ jsx("span", { style: { fontSize: 14, fontWeight: 600, color: C.blue }, children: titel }),
+        /* @__PURE__ */ jsx("span", { style: { fontSize: 12, color: C.inkSoft, lineHeight: 1.35 }, children: uitleg })
+      ]
+    }
+  );
+}
+function RecipePickerModal({ recipes, inventory, onPick, onPickOffNight, onIdeeen = null, onAgv = null, onClose }) {
   const [query, setQuery] = useState("");
   const filtered = recipes.filter((r) => r.name.toLowerCase().includes(query.toLowerCase()));
   const [rouletteBezig, setRouletteBezig] = useState(false);
@@ -13323,6 +13437,10 @@ function RecipePickerModal({ recipes, inventory, onPick, onPickOffNight, onClose
   };
   const leftovers = useMemo(() => kliekjesInVoorraad(inventory, recipes), [inventory, recipes]);
   return /* @__PURE__ */ jsxs(Modal, { title: "Kies een recept", onClose, children: [
+    !query && !gerold && !rouletteBezig && (onIdeeen || onAgv) && /* @__PURE__ */ jsxs("div", { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginBottom: 12 }, children: [
+      onIdeeen && /* @__PURE__ */ jsx(MaakTegel, { icoon: "ideeen", titel: "Iets van je voorraad", uitleg: "3 idee\xEBn van de souschef", onClick: onIdeeen }),
+      onAgv && /* @__PURE__ */ jsx(MaakTegel, { icoon: "agv", titel: "AGV'tje", uitleg: "aardappel, groente, vlees", onClick: onAgv })
+    ] }),
     !query && !gerold && !rouletteBezig && /* @__PURE__ */ jsxs(
       "button",
       {
